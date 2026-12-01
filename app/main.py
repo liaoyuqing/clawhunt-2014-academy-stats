@@ -13,9 +13,13 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from app.api.admin.academy.stats import router as academy_stats_router
-from app.core.config import load_settings
+from app.core.config import ConfigurationError, load_settings, require_admin_token_configured
 
 settings = load_settings()
+
+# 启动即校验鉴权配置：未设置 ADMIN_API_TOKEN 时直接报错退出（fail closed），
+# 不允许以「不校验」的方式启动管理端接口。
+require_admin_token_configured(settings)
 
 app = FastAPI(
     title="会员空间平台 · 学院运营数据聚合接口",

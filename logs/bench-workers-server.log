@@ -1,0 +1,210 @@
+ERROR:    Traceback (most recent call last):
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 69, in serve
+    await self._serve(sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 84, in _serve
+    await self.startup(sockets=sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 134, in startup
+    server = await loop.create_server(create_protocol, sock=sock, ssl=config.ssl, backlog=config.backlog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 1561, in create_server
+    server._start_serving()
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 316, in _start_serving
+    sock.listen(self._backlog)
+OSError: [WinError 10022] 提供了一个无效的参数。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\routing.py", line 700, in lifespan
+    await receive()
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\lifespan\on.py", line 137, in receive
+    return await self.receive_queue.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\queues.py", line 158, in get
+    await getter
+asyncio.exceptions.CancelledError
+
+ERROR:    Traceback (most recent call last):
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 69, in serve
+    await self._serve(sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 84, in _serve
+    await self.startup(sockets=sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 134, in startup
+    server = await loop.create_server(create_protocol, sock=sock, ssl=config.ssl, backlog=config.backlog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 1561, in create_server
+    server._start_serving()
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 316, in _start_serving
+    sock.listen(self._backlog)
+OSError: [WinError 10022] 提供了一个无效的参数。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\routing.py", line 700, in lifespan
+    await receive()
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\lifespan\on.py", line 137, in receive
+    return await self.receive_queue.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\queues.py", line 158, in get
+    await getter
+asyncio.exceptions.CancelledError
+
+ERROR:    Traceback (most recent call last):
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 69, in serve
+    await self._serve(sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 84, in _serve
+    await self.startup(sockets=sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 134, in startup
+    server = await loop.create_server(create_protocol, sock=sock, ssl=config.ssl, backlog=config.backlog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 1561, in create_server
+    server._start_serving()
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 316, in _start_serving
+    sock.listen(self._backlog)
+OSError: [WinError 10022] 提供了一个无效的参数。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\starlette\routing.py", line 700, in lifespan
+    await receive()
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\lifespan\on.py", line 137, in receive
+    return await self.receive_queue.get()
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\queues.py", line 158, in get
+    await getter
+asyncio.exceptions.CancelledError
+
+Process SpawnProcess-1:
+Process SpawnProcess-3:
+Process SpawnProcess-2:
+Traceback (most recent call last):
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\multiprocessing\process.py", line 314, in _bootstrap
+    self.run()
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\multiprocessing\process.py", line 314, in _bootstrap
+    self.run()
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\multiprocessing\process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\multiprocessing\process.py", line 314, in _bootstrap
+    self.run()
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\_subprocess.py", line 80, in subprocess_started
+    target(sockets=sockets)
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\multiprocessing\process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\multiprocessing\process.py", line 108, in run
+    self._target(*self._args, **self._kwargs)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\supervisors\multiprocess.py", line 63, in target
+    return self.real_target(sockets)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\_subprocess.py", line 80, in subprocess_started
+    target(sockets=sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\_subprocess.py", line 80, in subprocess_started
+    target(sockets=sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 65, in run
+    return asyncio.run(self.serve(sockets=sockets))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\supervisors\multiprocess.py", line 63, in target
+    return self.real_target(sockets)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\supervisors\multiprocess.py", line 63, in target
+    return self.real_target(sockets)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 65, in run
+    return asyncio.run(self.serve(sockets=sockets))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 65, in run
+    return asyncio.run(self.serve(sockets=sockets))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 190, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 69, in serve
+    await self._serve(sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 84, in _serve
+    await self.startup(sockets=sockets)
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 654, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 69, in serve
+    await self._serve(sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 84, in _serve
+    await self.startup(sockets=sockets)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 134, in startup
+    server = await loop.create_server(create_protocol, sock=sock, ssl=config.ssl, backlog=config.backlog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 69, in serve
+    await self._serve(sockets)
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 1561, in create_server
+    server._start_serving()
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 84, in _serve
+    await self.startup(sockets=sockets)
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 316, in _start_serving
+    sock.listen(self._backlog)
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 134, in startup
+    server = await loop.create_server(create_protocol, sock=sock, ssl=config.ssl, backlog=config.backlog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\.venvs\hf-bgm\Lib\site-packages\uvicorn\server.py", line 134, in startup
+    server = await loop.create_server(create_protocol, sock=sock, ssl=config.ssl, backlog=config.backlog)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 1561, in create_server
+    server._start_serving()
+OSError: [WinError 10022] 提供了一个无效的参数。
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 1561, in create_server
+    server._start_serving()
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 316, in _start_serving
+    sock.listen(self._backlog)
+OSError: [WinError 10022] 提供了一个无效的参数。
+  File "D:\ai\ComfyUI-aki-v1.7\python\Lib\asyncio\base_events.py", line 316, in _start_serving
+    sock.listen(self._backlog)
+OSError: [WinError 10022] 提供了一个无效的参数。

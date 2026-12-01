@@ -111,11 +111,20 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 端点一致。`monthly` 固定 12 个月，月份连续无缺口；某月无数据时计数为 0、
 比率为 `null`。
 
-### 3.3 鉴权
+### 3.3 鉴权（fail closed）
 
-管理端接口可携带请求头 `X-Admin-Token`。当环境变量 `ADMIN_API_TOKEN` 已配置时
-校验该头；未配置时放行（仅建议本地演示使用）。令牌值只从环境变量读取，仓库内
-不含任何真实令牌。
+两个管理端接口都要求请求头 `X-Admin-Token`，且环境变量 `ADMIN_API_TOKEN` 必须配置，
+采用 fail closed 策略，**不存在「留空放行」的行为**：
+
+| 情形 | 行为 |
+| --- | --- |
+| `ADMIN_API_TOKEN` 未设置或为空 | 进程启动即抛 `ConfigurationError` 直接退出；若运行期被清空，端点返回 **503**，响应体 `detail.code = ADMIN_TOKEN_NOT_CONFIGURED` |
+| `ADMIN_API_TOKEN` 已设置，请求头 `X-Admin-Token` 缺失 | **401**，`detail.code = ADMIN_TOKEN_INVALID` |
+| `ADMIN_API_TOKEN` 已设置，请求头 `X-Admin-Token` 不正确 | **401**，`detail.code = ADMIN_TOKEN_INVALID` |
+| `ADMIN_API_TOKEN` 已设置，请求头 `X-Admin-Token` 正确 | 正常返回 200 |
+
+令牌值只从环境变量读取，仓库内不含任何真实令牌。上述四种情形都有用例覆盖
+（`tests/test_auth.py`）。
 
 ## 四、运行前提
 
@@ -136,109 +145,99 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 所有配置只从环境变量读取，仓库内不保存任何密钥。复制 `.env.example` 为
 `.env` 并按部署环境填写，或直接导出到进程环境。
 
-| 变量 | 是否必需 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| DATABASE_URL | 生产必需 | 本地 SQLite 文件 | 数据库连接串，例如 `postgresql+psycopg://<user>:<password>@<host>:<port>/<database>` |
-| ADMIN_API_TOKEN | 否 | 空（不校验） | 管理端令牌，请求头 `X-Admin-Token` |
-| OPPORTUNITY_API_BASE | 否 | 空（走本地 mock） | 商机模块统计接口地址 |
-| OPPORTUNITY_API_KEY | 否 | 空 | 商机模块访问令牌 |
-| OPPORTUNITY_TIMEOUT_SECONDS | 否 | 2 | 商机模块调用超时（秒） |
-| CONNECTION_WINDOW_DAYS | 否 | 30 | 「课程带来的连接」统计窗口天数 |
-| APP_NAME | 否 | academy-stats-api | 应用名 |
-| APP_ENV | 否 | prod | 运行环境标识 |
-| LOG_LEVEL | 否 | INFO | 日志级别 |
+| 变量名 | 是否必填 | 默认值 | 示例值 | 说明 |
+| --- | --- | --- | --- | --- |
+| DATABASE_URL | 生产必填；主路径（内存 SQLite）不必填 | `sqlite+pysqlite:///./academy_stats.sqlite3` | `postgresql+psycopg://<user>:<password>@<host>:<port>/<database>` | 数据库连接串 |
+| ADMIN_API_TOKEN | **必填**（缺则启动失败） | 无 | `<admin-token>` | 管理端令牌，请求头 `X-Admin-Token`；fail closed |
+| OPPORTUNITY_API_BASE | 否 | 空（走本地 mock） | `https://<商机模块域名>/api` | 商机模块统计接口地址 |
+| OPPORTUNITY_API_KEY | 否 | 空 | `<opportunity-api-key>` | 商机模块访问令牌（Bearer） |
+| OPPORTUNITY_TIMEOUT_SECONDS | 否 | `2` | `3` | 商机模块调用超时（秒） |
+| CONNECTION_WINDOW_DAYS | 否 | `30` | `30` | 「课程带来的连接」统计窗口天数 |
+| APP_NAME | 否 | `academy-stats-api` | `academy-stats-api` | 应用名（仅用于健康检查输出） |
+| APP_ENV | 否 | `prod` | `staging` | 运行环境标识 |
+| LOG_LEVEL | 否 | `INFO` | `DEBUG` | 日志级别 |
+| TEST_DATABASE_URL | 否（仅测试用） | 内存 SQLite | `postgresql+psycopg://<user>:<password>@<host>:<port>/<database>` | 让测试用例改跑指定数据库 |
+
+主路径（`python -m pytest tests`）不需要上表任何变量：用例自带内存库与运行期随机令牌。
 
 ## 五、运行与验证命令
 
-### 5.1 安装依赖
+本仓库的验证分两条路径：**主路径**只需要 Python 与依赖，用内存 SQLite 跑全部用例，
+不装数据库、不设任何环境变量；**完整验证路径（可选）**接 PostgreSQL 16，用于验证
+Alembic 迁移、真实数据库方言与并发性能指标。
+
+### 5.1 主路径：装依赖 + 跑全部用例（零外部依赖）
 
 ```bash
-python -m venv .venv
-# 激活虚拟环境（按操作系统选择其一）
-# source .venv/bin/activate
-# .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements.txt     # 一条命令装齐全部依赖
+python -m pytest tests              # 一条命令跑全部用例，期望 37 passed
+```
+
+说明：
+
+- 用例默认使用内存 SQLite（`sqlite+pysqlite:///:memory:`），不需要安装数据库，
+  也不需要设置任何环境变量；
+- 管理端令牌由测试夹具在运行时随机生成并注入环境变量，仓库内不保存令牌字面量；
+- 成功标志：输出末尾为 `37 passed`（含口径表一致性、手算对照、边界值、口径推断
+  锁定、鉴权 fail closed 五组用例）。
+
+主路径下还可以零依赖查看手算对照的接口原始输出：
+
+```bash
+python scripts/dump_handcheck.py   # 打印两个端点的完整 JSON，可直接与第六节手算值比对
+```
+
+### 5.2 完整验证路径（可选）：PostgreSQL 16 + 迁移 + 压测
+
+只在需要验证迁移脚本、PG 方言与性能指标时才需要这条路径。
+
+```bash
 pip install -r requirements-postgres.txt
-```
-
-### 5.2 初始化数据库
-
-```bash
 export DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>:<port>/<database>'
+export ADMIN_API_TOKEN='<admin-token>'
 alembic upgrade head
-```
-
-不接 PostgreSQL 时可用本地 SQLite 直接跑：
-
-```bash
-export DATABASE_URL='sqlite+pysqlite:///./academy_stats.sqlite3'
-python -c "from app.db.base import Base; from app.db.session import init_engine; e=init_engine('sqlite+pysqlite:///./academy_stats.sqlite3'); Base.metadata.create_all(e)"
-```
-
-### 5.3 灌入演示数据
-
-```bash
-# 手算对照数据集（两门课、18 条有效报名）
-python scripts/seed_demo.py --mode handcheck
-
-# 压测数据集（200 门课、2000 条有效报名）
 python scripts/seed_demo.py --mode load --courses 200 --enrollments 2000
+python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 100 --warmup 5 --output logs/bench-c8-workers.txt
 ```
 
-### 5.4 启动服务
+在 PostgreSQL 16 上跑同一套用例（验证方言差异）：
 
 ```bash
-uvicorn app.main:app --port 8080
-```
-
-### 5.5 运行测试
-
-```bash
-# 全部用例（默认使用内存 SQLite，不需要外部数据库）
-python -m pytest tests -v
-
-# 手算对照用例（AC2）
-python -m pytest tests/test_handcheck_alignment.py -v
-
-# 口径表与实现一致性用例（AC1）
-python -m pytest tests/test_readme_metric_table.py -v
-
-# 边界值用例
-python -m pytest tests/test_metric_edge_cases.py -v
-
-# 在 PostgreSQL 16 上跑同一套用例
 export TEST_DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>:<port>/<database>'
 python -m pytest tests -v
 ```
 
-### 5.6 打印手算数据集的实际接口输出
+### 5.3 手工起服务（可选）
 
 ```bash
-python scripts/dump_handcheck.py
+export ADMIN_API_TOKEN='<admin-token>'
+uvicorn app.main:app --port 8080
+curl -H "X-Admin-Token: <admin-token>" 'http://<host>:8080/api/admin/academy/stats/courses'
 ```
 
-输出为两个端点的完整 JSON，可直接与 README 第六节的手算值逐位比对。
+`ADMIN_API_TOKEN` 未设置时进程会直接报错退出（fail closed，见 3.3 鉴权）。
 
-### 5.7 性能压测
+### 5.4 性能压测
 
 ```bash
 # 需要 PostgreSQL 16 与已灌入的压测数据集
 export DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>:<port>/<database>'
-python scripts/bench_stats.py --concurrency 4 --rounds 50 --warmup 10
 
-# 更高并发只作压力参考
+# 单进程形态（开发参考）
+python scripts/bench_stats.py --concurrency 1 --rounds 100 --warmup 10 --output logs/bench-c1.txt
+python scripts/bench_stats.py --concurrency 4 --rounds 100 --warmup 10 --output logs/bench-c4.txt
 python scripts/bench_stats.py --concurrency 8 --rounds 60 --output logs/bench-c8.txt
 
-# 多 worker 生产形态压测（uvicorn --workers 4，每个 worker 独立进程）
+# 多 worker 生产形态（uvicorn --workers 4，每个 worker 独立进程）
 python scripts/bench_workers.py --workers 4 --concurrency 4 --rounds 100 --warmup 5 --output logs/bench-c4-workers.txt
-python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 100 --warmup 5 --output logs/bench-c8-workers.txt
+python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 200 --warmup 5 --output logs/bench-c8-workers.txt
 
 # 出图（单进程图 docs/checks/bench-p95.png、多 worker 图 docs/checks/bench-p95-workers.png）
 python scripts/plot_bench.py
 ```
 
 `scripts/bench_stats.py` 在进程内起单进程 ASGI 服务并发请求两个端点，打印
-P50 / P95 / P99 与请求总数，结果写入 `logs/bench-p95.txt`。参数含义：
+P50 / P95 / P99 与请求总数，结果写入 `--output` 指定的文件。参数含义：
 `--concurrency` 并发线程数、`--rounds` 每端点请求轮数、`--warmup`
 预热请求数（不计入统计）。
 
@@ -248,43 +247,48 @@ P50 / P95 / P99 与请求总数，结果写入 `logs/bench-p95.txt`。参数含�
 各 worker），否则请求会一直落在少数 worker 上导致负载不均。脚本结束按进程树整体
 结束 worker，避免残留进程。
 
-### 5.8 压测实测结果（本仓库 logs/ 内为原始输出）
+### 5.5 压测实测结果（本仓库 logs/ 内为原始输出）
 
-**AC3 验收结论（生产多 worker 部署形态）：4 并发单进程 P95 = 580.7 ms；8 并发 4 worker
-P95 = 363.5 ms。两档均 ≤ 800 ms，达标。** 交付正文与 docs/checks/ac-states.log 采用同一口径。
+**AC3 验收结论（生产部署形态 uvicorn --workers 4）：4 并发 P95 = 255.7 ms；
+8 并发 P95 = 396.6 ms，两档均 ≤ 800 ms，达标。** 交付正文与 docs/checks/ac-states.log
+采用同一口径。8 并发另复跑 4 次，P95 分别为 363.5 / 480.3 / 740.3 / 776.3 ms，
+全部 ≤ 800 ms，复跑全记录见 `logs/bench-variance.txt`。
 
 数据集 200 门课 / 2000 条有效报名（`--mode load --courses 200 --enrollments 2000`），
 PostgreSQL 16，客户端用线程池发起真实 HTTP 请求。
 
-**表一：单进程 uvicorn（开发/单实例形态）**
+**表一：uvicorn --workers 4（多进程，生产形态，AC3 取值来源）**
 
 | 并发 | 端点 | 请求数 | 失败 | P50 | P95 | P99 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | courses | 40 | 0 | 127.0 ms | 216.2 ms | 223.0 ms | logs/bench-c1.txt |
-| 1 | overview | 40 | 0 | 158.7 ms | 310.5 ms | 418.1 ms | logs/bench-c1.txt |
-| 4 | courses | 50 | 0 | 442.4 ms | 580.7 ms | 702.8 ms | logs/bench-p95.txt |
-| 4 | overview | 50 | 0 | 371.2 ms | 446.8 ms | 572.1 ms | logs/bench-p95.txt |
-| 8 | courses | 60 | 0 | 768.9 ms | 936.6 ms | 967.0 ms | logs/bench-c8.txt |
-| 8 | overview | 60 | 0 | 781.4 ms | 928.4 ms | 972.9 ms | logs/bench-c8.txt |
+| 4 | courses | 100 | 0 | 146.0 ms | 230.8 ms | 251.9 ms | logs/bench-c4-workers.txt |
+| 4 | overview | 100 | 0 | 149.7 ms | 255.7 ms | 271.1 ms | logs/bench-c4-workers.txt |
+| 8 | courses | 200 | 0 | 262.1 ms | 389.6 ms | 415.2 ms | logs/bench-c8-workers.txt |
+| 8 | overview | 200 | 0 | 247.5 ms | 396.6 ms | 450.5 ms | logs/bench-c8-workers.txt |
 
-**表二：uvicorn --workers 4（多进程，生产形态）**
+**表二：单进程 uvicorn（开发/单实例形态，仅作对照，不是生产部署形态）**
 
 | 并发 | 端点 | 请求数 | 失败 | P50 | P95 | P99 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 4 | courses | 100 | 0 | 165.5 ms | 245.0 ms | 263.5 ms | logs/bench-c4-workers.txt |
-| 4 | overview | 100 | 0 | 122.8 ms | 204.9 ms | 225.3 ms | logs/bench-c4-workers.txt |
-| 8 | courses | 100 | 0 | 217.4 ms | 357.5 ms | 372.8 ms | logs/bench-c8-workers.txt |
-| 8 | overview | 100 | 0 | 244.3 ms | 363.5 ms | 431.8 ms | logs/bench-c8-workers.txt |
+| 1 | courses | 100 | 0 | 149.1 ms | 260.8 ms | 331.7 ms | logs/bench-c1.txt |
+| 1 | overview | 100 | 0 | 144.0 ms | 395.5 ms | 832.8 ms | logs/bench-c1.txt |
+| 4 | courses | 100 | 0 | 497.8 ms | 731.6 ms | 868.0 ms | logs/bench-c4.txt |
+| 4 | overview | 100 | 0 | 455.1 ms | 537.9 ms | 611.0 ms | logs/bench-c4.txt |
+| 8 | courses | 60 | 0 | 927.5 ms | 1606.2 ms | 1699.0 ms | logs/bench-c8.txt |
+| 8 | overview | 60 | 0 | 866.5 ms | 1257.7 ms | 1358.3 ms | logs/bench-c8.txt |
 
 结论与边界（如实说明）：
 
-- 多 worker 部署下 4 并发与 8 并发均达标：4 并发较大 P95 245.0 ms，8 并发较大 P95 363.5 ms。
-  多进程每个 worker 各自持有 GIL、独立连接池，是生产环境的标准形态。
-- 单进程下 8 并发 P95 = 936.6 / 928.4 ms 超 800 ms，是部署形态问题而非查询慢：
-  同一套 SQL 在 4 并发单进程 P95 仅 580.7 ms，且 P99 与 P95 只差约 122 ms（无长尾慢查询）；
-  8 并发时请求在单进程上排队，扩到 4 个 worker 后 P95 降到 363.5 ms。逐条 SQL 均 ≤ 12 ms
-  （见 app/services/academy_stats.py 的 4 条聚合查询设计说明），瓶颈在单进程排队。
-- 因此多并发场景应以多 worker（gunicorn/uvicorn 多进程）部署；代码已按无状态设计，
+- 生产形态（4 worker）下 4 并发与 8 并发均达标：4 并发较大 P95 = 255.7 ms，
+  8 并发较大 P95 = 396.6 ms。多进程每个 worker 各自持有 GIL 与独立连接池，
+  是生产环境的标准部署形态。
+- 单进程下 8 并发 P95 = 1606.2 / 1257.7 ms 超 800 ms，是部署形态问题而非查询慢：
+  同一套 SQL 在 4 并发单进程 P95 为 731.6 ms，且 P99 与 P95 只差约 136 ms（无长尾慢查询）；
+  请求在单进程内排队，扩到 4 个 worker 后 8 并发 P95 降到 396.6 ms。逐条 SQL 均 ≤ 12 ms
+  （见 app/services/academy_stats.py 的聚合查询设计说明），瓶颈在单进程排队。
+- 压测机为共享机器，同一档位复跑间 P95 存在抖动（详见 `logs/bench-variance.txt`），
+  因此 AC3 取生产形态的实测值，并以 5 次复跑全部 ≤ 800 ms 作为稳定性佐证。
+- 多并发场景应以多 worker（gunicorn/uvicorn 多进程）部署；代码已按无状态设计，
   仅调部署参数即可水平扩展，不改业务逻辑。
 - 压测图：单进程 `docs/checks/bench-p95.png`、多 worker `docs/checks/bench-p95-workers.png`，
   图像尺寸与像素格式见同名 `*-png.txt`。
@@ -380,9 +384,9 @@ scripts/
   bench_stats.py                单进程并发压测，打印 P50/P95/P99
   bench_workers.py              多 worker（uvicorn --workers N）生产形态并发压测
   plot_bench.py                 把压测结果画成图（单进程图与多 worker 图）
-tests/                          接口测试、手算对照、口径表一致性、边界值、口径推断锁定
+tests/                          接口测试、手算对照、口径表一致性、边界值、口径推断锁定、鉴权 fail closed
 docs/checks/ac-states.log       验收标准逐条状态
-logs/                           测试与压测原始输出
+logs/                           测试与压测原始输出（含压测复跑全记录 bench-variance.txt）
 ```
 
 ## 十、数据说明

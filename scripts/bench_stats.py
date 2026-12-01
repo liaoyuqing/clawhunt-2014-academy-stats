@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import argparse
 import socket
+import os
 import statistics
 import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -32,6 +34,12 @@ ENDPOINTS = {
     "courses": "/api/admin/academy/stats/courses",
     "overview": "/api/admin/academy/stats/overview",
 }
+
+# 管理端接口按 fail closed 设计，压测请求需带上运行期注入的令牌。
+# 令牌只从环境变量读取；缺省时随机生成一次性令牌（不影响请求统计结果）。
+ADMIN_TOKEN = os.environ.get("ADMIN_API_TOKEN") or ("bench-token-" + uuid4().hex)
+os.environ.setdefault("ADMIN_API_TOKEN", ADMIN_TOKEN)
+AUTH_HEADERS = {"X-Admin-Token": ADMIN_TOKEN}
 
 
 def percentile(values: list[float], ratio: float) -> float:
@@ -102,7 +110,7 @@ def run_http_bench(concurrency: int, rounds: int, warmup: int) -> tuple[dict, di
     failures: dict[str, int] = {name: 0 for name in ENDPOINTS}
 
     try:
-        with httpx.Client(timeout=30.0) as client:
+        with httpx.Client(timeout=30.0, headers=AUTH_HEADERS) as client:
             for name, path in ENDPOINTS.items():
                 for _ in range(warmup):
                     client.get(base + path)

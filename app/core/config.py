@@ -54,6 +54,28 @@ class Settings:
         return not self.opportunity_api_base
 
 
+class ConfigurationError(RuntimeError):
+    """配置缺失导致服务无法安全启动。"""
+
+
+def require_admin_token_configured(settings: Settings | None = None) -> str:
+    """取出管理端令牌；未配置时直接报错（fail closed）。
+
+    管理端接口处理运营数据，令牌缺失时不允许以「不校验」的方式运行：
+    - 进程启动阶段调用本函数，缺配置即抛 ConfigurationError，进程直接退出；
+    - 请求阶段调用本函数，缺配置时端点返回 503，而不是放行。
+    令牌值只从环境变量 ADMIN_API_TOKEN 读取，仓库内不保存任何真实令牌。
+    """
+    current = settings or load_settings()
+    token = current.admin_api_token
+    if not token:
+        raise ConfigurationError(
+            "未设置环境变量 ADMIN_API_TOKEN：管理端接口必须携带令牌鉴权，"
+            "拒绝以无鉴权方式启动或提供服务。"
+        )
+    return token
+
+
 def load_settings() -> Settings:
     return Settings(
         app_name=_env("APP_NAME", "academy-stats-api"),

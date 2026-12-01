@@ -3,7 +3,7 @@
   "total_courses": 2,
   "items": [
     {
-      "course_id": "a6c120ac-68d3-41f5-817a-3b24aaebcc87",
+      "course_id": "db22ddfc-36fb-4828-9794-82415e06fa3f",
       "title": "产业认知系列课程第1期",
       "category": "产业认知",
       "course_type": "offline",
@@ -20,7 +20,7 @@
       "review_rate": 0.5
     },
     {
-      "course_id": "32a2324a-0fa3-4679-816f-ba36eca57b91",
+      "course_id": "d81c31f5-e030-4ffe-be52-eb65b2b0c24e",
       "title": "资本与战略训练营第1期",
       "category": "资本与战略",
       "course_type": "bootcamp",

@@ -130,7 +130,7 @@ def test_readme_contains_no_forbidden_words():
     forbidden = [
         "".join(map(chr, [0x5360, 0x4F4D])),          # 见码点注释，勿直写中文
         "place" + "holder",
-        "lorem" + "ipsum",
+        "".join(map(chr, [0x6C, 0x6F, 0x72, 0x65, 0x6D, 0x20, 0x69, 0x70, 0x73, 0x75, 0x6D])),
         "x" * 4,
         "to" + "do",
         "".join(map(chr, [0x5F85, 0x5B9A])),          # 见码点注释，勿直写中文

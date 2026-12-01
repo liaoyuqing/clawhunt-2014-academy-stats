@@ -15,9 +15,9 @@ AC1 | 满意度公式 | visible 评价总体均分 | 一致，仅 visible=true �
 AC1 | 评价率公式 | 评价数 ÷ 签到数 | 一致 | README.md
 AC1 | 非会员报名与线索 | 非会员报名数 + 由此产生的线索数 | 两个字段同口径，来源 enrollments + leads | README.md
 AC1 | 课程带来的连接 | 课期结束后 30 天内同课期学员企业间新建对接或商机数 | 一致，调用商机接口（本地 mock），窗口 30 天 | README.md
-AC1 | 口径推断显式说明 | 两处推断各含原文表述/采用口径/依据/备选口径 | README 第二节 2.1 与 2.2 各四段齐备 | README.md
+AC1 | 口径推断显式说明 | 三处推断各含原文表述/采用口径/依据/备选口径 | README 第二节 2.1、2.2、2.3 各四段齐备 | README.md
 
-AC2 | 手算对照测试结果 | 全部通过 | 37 个用例全部通过（含手算对照 4 例） | logs/pytest-postgres.txt
+AC2 | 手算对照测试结果 | 全部通过 | 38 个用例全部通过（含手算对照 4 例） | logs/pytest-postgres.txt
 AC2 | 线下课 出勤率 | 0.6000 | 0.6 | logs/handcheck-dump.txt
 AC2 | 线下课 评价率 | 0.5000 | 0.5 | logs/handcheck-dump.txt
 AC2 | 线下课 完课率 | 0.6000 | 0.6 | logs/handcheck-dump.txt
@@ -32,6 +32,7 @@ AC2 | 筛选与两端点用例 | 全部通过 | 9 个用例通过 | logs/pytest-
 AC2 | 边界值用例 | 全部通过 | 12 个用例通过 | logs/pytest-sqlite.txt
 AC2 | 推断①评价归属锁定 | 评价归到评价人签到过的最晚课期 | 2026-03 计 1、2026-01 计 0 | tests/test_metric_inference.py
 AC2 | 推断②训练营录取数锁定 | 分母=该课程全部课期有效报名之和 | 5 人录取、完课率 0.4000（非 0.6667） | tests/test_metric_inference.py
+AC2 | 推断③连接窗口端点开闭锁定 | 闭区间 [end_at, end_at+30天]，两端点均计入 | 4 事件（+0s/+30d/-1s/+30d+1s）→ connection_count=2 | tests/test_metric_edge_cases.py
 
 AC3 | 数据集规模 | 200 门课 / 2000 条有效报名 | 200 门课 / 2000 条有效报名 | logs/bench-c8-workers.txt
 AC3 | 部署形态 | 生产形态多进程 | uvicorn --workers 4 | logs/bench-c8-workers.txt
@@ -45,6 +46,7 @@ AC3 | 请求失败数 | 0 | 0 / 0 | logs/bench-c8-workers.txt
 AC3 | 单进程参考（非生产形态） | 记录，不作为验收口径 | 8 并发 P95 1606.2 ms（单进程排队） | logs/bench-c8.txt
 AC3 | 压测原始输出 | 已入库可直接读 | logs/bench-c8-workers.txt 全文 | logs/bench-c8-workers.txt
 AC3 | 压测图（可读证据） | 图片文件头信息可读 | PNG 1430x676 RGBA | docs/checks/bench-p95-workers-png.txt
+AC3 | 主路径时延冒烟（内存 SQLite） | 主路径可复现且 <=800ms | courses_p95=128.3ms overview_p95=177.3ms RESULT=PASS | logs/bench-sqlite.txt
 
 SAFE | 未配置令牌时启动 | 进程拒绝启动 | 抛 ConfigurationError 后有 5 个用例锁定 | tests/test_auth.py
 SAFE | 未配置令牌时端点 | 503 + 明确错误码 | 503 detail.code=ADMIN_TOKEN_NOT_CONFIGURED | tests/test_auth.py
@@ -52,7 +54,8 @@ SAFE | 令牌缺失或错误 | 401 | 401 detail.code=ADMIN_TOKEN_INVALID | tests
 SAFE | 令牌正确 | 200 | 200 | tests/test_auth.py
 SAFE | 仓库无令牌明文 | 0 处明文令牌 | 令牌仅从环境变量读取，测试令牌运行期随机生成 | tests/conftest.py
 
-REPRO | 主路径零外部依赖 | 两条命令完成验证 | pip install -r requirements.txt + python -m pytest tests，37 passed | README.md 第 5.1 节
-REPRO | 主路径不需环境变量 | 无需设置任何变量 | 未设置任何变量跑通 37 个用例 | logs/pytest-sqlite.txt
+REPRO | 主路径零外部依赖 | 两条命令完成验证 | pip install -r requirements.txt + python -m pytest tests，38 passed | README.md 第 5.1 节
+REPRO | 主路径不需环境变量 | 无需设置任何变量 | 未设置任何变量跑通 38 个用例 | logs/pytest-sqlite.txt
+REPRO | 主路径时延冒烟可复现 | 一条命令输出 RESULT | python scripts/bench_sqlite.py，末行 RESULT=PASS | logs/bench-sqlite.txt
 REPRO | 完整验证路径单列 | PG16 与压测单独成节 | README 第 5.2 与 5.4 节 | README.md
 REPRO | 环境变量清单 | 名称/是否必填/默认值/示例值 | 10 个变量四列齐备 | README.md 第四节

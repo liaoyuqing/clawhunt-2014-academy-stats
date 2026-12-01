@@ -83,6 +83,23 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
   需求未给出该表，属改表范围外；（c）用去重人头而非报名人次 —— 一人多期会重复计录取，
   与「报名人次」口径不一致。
 
+### 2.3 「课期结束后 30 天内」是否包含端点
+
+- **原文表述**：需求写「课程带来的连接 = 课期结束后 30 天内同课期学员企业之间新建的对接或商机数」，
+  但没有说明窗口的两个端点——课期结束那一刻、结束后第 30 天——是否计入。
+- **本单采用的口径**：闭区间 `[end_at, end_at + 30 天]`，两个端点都计入。
+- **推断依据**：`end_at` 是课期结束的那一刻，属于「课期结束时」而非「结束后」，按「内」的自然
+  含义应当计入；右端点取满 30 天整，与 `app/clients/opportunity_client.py` 的 `connection_window()`
+  返回 `(end_at, end_at + 30 天)` 且 SQL 用 `>=` / `<=` 的实现一致；闭区间没有「差一秒算不算」的空洞，
+  边界判定可解释、可复现。
+- **备选口径与未选原因**：（a）半开区间 `[end_at, end_at + 30 天)`——会把恰好落在第 30 天整点的事件
+  判为窗外，与「30 天内」的字面理解冲突；（b）开区间 `(end_at, end_at + 30 天]`——会把课期结束那一刻
+  发生的事件判为窗外，与「课期结束后起算」的本意不符；（c）按自然月折算——需求写的是 30 天，不是一个月，
+  且月末天数不一致会导致口径漂移。
+- 锁定用例：`tests/test_metric_edge_cases.py::test_connection_window_boundaries_are_closed` 用 4 个
+  事件（恰好 `end_at`、恰好 `+30 天`、`-1 秒`、`+30 天+1 秒`）断言连接数为 2，端点时刻的取舍一旦被改
+  动用例即失败。
+
 ## 三、接口说明
 
 ### 3.1 GET /api/admin/academy/stats/courses
@@ -170,7 +187,7 @@ Alembic 迁移、真实数据库方言与并发性能指标。
 
 ```bash
 pip install -r requirements.txt     # 一条命令装齐全部依赖
-python -m pytest tests              # 一条命令跑全部用例，期望 37 passed
+python -m pytest tests              # 一条命令跑全部用例，期望 38 passed
 ```
 
 说明：
@@ -178,7 +195,7 @@ python -m pytest tests              # 一条命令跑全部用例，期望 37 pa
 - 用例默认使用内存 SQLite（`sqlite+pysqlite:///:memory:`），不需要安装数据库，
   也不需要设置任何环境变量；
 - 管理端令牌由测试夹具在运行时随机生成并注入环境变量，仓库内不保存令牌字面量；
-- 成功标志：输出末尾为 `37 passed`（含口径表一致性、手算对照、边界值、口径推断
+- 成功标志：输出末尾为 `38 passed`（含口径表一致性、手算对照、边界值、口径推断
   锁定、鉴权 fail closed 五组用例）。
 
 主路径下还可以零依赖查看手算对照的接口原始输出：
@@ -186,6 +203,16 @@ python -m pytest tests              # 一条命令跑全部用例，期望 37 pa
 ```bash
 python scripts/dump_handcheck.py   # 打印两个端点的完整 JSON，可直接与第六节手算值比对
 ```
+
+主路径还可以零依赖做一次时延冒烟：内存 SQLite 灌 200 门课 / 2000 条有效报名，
+两个端点各打 50 次（含 5 次预热），末行输出 `RESULT=PASS` 或 `RESULT=FAIL`，失败时非零退出。
+
+```bash
+python scripts/bench_sqlite.py | tee logs/bench-sqlite.txt   # 期望末行 RESULT=PASS
+```
+
+这一条是**主路径可复现的时延冒烟**，用于确认 200 课 / 2000 报名的量级下接口不是秒级响应；
+正式的 AC3 证据仍然是 5.2 节的 PostgreSQL 16 + `uvicorn --workers 4` 并发压测。
 
 ### 5.2 完整验证路径（可选）：PostgreSQL 16 + 迁移 + 压测
 
@@ -381,6 +408,7 @@ migrations/                     Alembic 迁移
 scripts/
   seed_demo.py                  虚构数据生成（手算集与压测集）
   dump_handcheck.py             打印手算集接口输出
+  bench_sqlite.py               主路径时延冒烟（内存 SQLite，200 课/2000 报名，末行 RESULT）
   bench_stats.py                单进程并发压测，打印 P50/P95/P99
   bench_workers.py              多 worker（uvicorn --workers N）生产形态并发压测
   plot_bench.py                 把压测结果画成图（单进程图与多 worker 图）

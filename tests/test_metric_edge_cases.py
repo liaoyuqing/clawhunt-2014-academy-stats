@@ -329,3 +329,46 @@ def test_non_member_enrollment_produces_lead(client, session):
     assert item["enrollment_count"] == 1
     assert item["non_member_enrollment_count"] == 1
     assert item["lead_count"] == 1
+def test_connection_window_boundaries_are_closed(client, session):
+    """连接窗口取闭区间 [课期 end_at, end_at + 30 天]，两个端点时刻都计入。
+
+    工单原文是「课期结束后 30 天内」，未规定端点开闭；本单取闭区间，因为 end 时刻属于
+    课期结束那一刻，且与 opportunity_client.connection_window() 的实现一致。
+    若核心团队另有规定以其为准。
+    四个事件分别落在：恰好 end_at（计入）、恰好 end_at + 30 天（计入）、
+    end_at - 1 秒（不计入）、end_at + 30 天 + 1 秒（不计入），断言连接数为 2。
+    """
+    now = utc_now()
+    ctx = _base_entities(session)
+    company_a = ctx["company"]
+    company_b = AcademyCompany(name="示意企业丁", is_member=True, industry="现代物流", **_audit(now))
+    session.add(company_b)
+    session.flush()
+    contact_b = _new_contact(session, company_b, "学员乙")
+
+    enrollment_a = _enroll(session, ctx, ctx["contact"])
+    _attend(session, ctx, enrollment_a, ctx["contact"])
+    enrollment_b = _enroll(session, ctx, contact_b)
+    _attend(session, ctx, enrollment_b, contact_b)
+
+    end_at = ctx["session"].end_at
+    cases = [
+        (end_at, True, "恰好课期结束时刻，闭区间左端点"),
+        (end_at + timedelta(days=30), True, "恰好结束第 30 天，闭区间右端点"),
+        (end_at - timedelta(seconds=1), False, "结束前 1 秒，窗口之外"),
+        (end_at + timedelta(days=30, seconds=1), False, "结束 30 天后再 1 秒，窗口之外"),
+    ]
+    for index, (created_at, _expected, _note) in enumerate(cases):
+        session.add(
+            MockOpportunityEvent(
+                session_id=ctx["session"].id,
+                kind="match" if index % 2 == 0 else "deal",
+                company_a_id=company_a.id,
+                company_b_id=company_b.id,
+                **_audit(now, created_at=created_at),
+            )
+        )
+    session.commit()
+
+    item = client.get("/api/admin/academy/stats/courses").json()["items"][0]
+    assert item["connection_count"] == 2

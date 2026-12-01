@@ -1,0 +1,97 @@
+"""把 logs/ 下的压测结果画成图，作为性能验收的可视证据。
+
+读取 logs/bench-c1.txt、bench-c4.txt、bench-c8.txt，绘制各并发下两个端点的
+P50 / P95 / P99 对比柱状图，并画出 800ms 验收线，输出到 docs/checks/bench-p95.png。
+同时把 PNG 的尺寸与格式写到 docs/checks/bench-p95-png.txt，便于纯文本审阅。
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+LOGS = ROOT / "logs"
+OUT_DIR = ROOT / "docs" / "checks"
+
+FILES = ["bench-c1.txt", "bench-c4.txt", "bench-c8.txt"]
+ROW = re.compile(r"^(courses|overview)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*$")
+
+
+def parse(path: Path) -> dict[str, dict[str, float]]:
+    data: dict[str, dict[str, float]] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = ROW.match(line.strip())
+        if not m:
+            continue
+        data[m.group(1)] = {
+            "p50": float(m.group(4)),
+            "p95": float(m.group(5)),
+            "p99": float(m.group(6)),
+        }
+    return data
+
+
+def main() -> None:
+    series: list[tuple[str, dict[str, dict[str, float]]]] = []
+    for name in FILES:
+        path = LOGS / name
+        if not path.exists():
+            print(f"缺少压测结果文件：{name}，请先运行 scripts/bench_stats.py")
+            sys.exit(1)
+        conc = re.search(r"bench-c(\d+)", name)
+        series.append((f"concurrency {conc.group(1)}", parse(path)))
+
+    metrics = ["p50", "p95", "p99"]
+    colors = {"p50": "#4c78a8", "p95": "#f58518", "p99": "#b03a2e"}
+    labels = []
+    values = {m: [] for m in metrics}
+    for conc_label, data in series:
+        for endpoint in ("courses", "overview"):
+            labels.append(f"{conc_label}\n{endpoint}")
+            for m in metrics:
+                values[m].append(data.get(endpoint, {}).get(m, 0.0))
+
+    fig, ax = plt.subplots(figsize=(11, 5.2), dpi=130)
+    width = 0.26
+    xs = list(range(len(labels)))
+    for i, m in enumerate(metrics):
+        ax.bar([x + (i - 1) * width for x in xs], values[m], width, label=m.upper(), color=colors[m])
+    ax.axhline(800, color="#2e7d32", linestyle="--", linewidth=1.4)
+    ax.text(len(labels) - 0.4, 812, "acceptance line: P95 <= 800 ms", ha="right", fontsize=9, color="#2e7d32")
+    ax.set_xticks(xs)
+    ax.set_xticklabels(labels, fontsize=8)
+    ax.set_ylabel("latency (ms)")
+    ax.set_title("Academy stats endpoints: latency under concurrency (200 courses / 2000 enrollments)")
+    ax.legend()
+    ax.grid(axis="y", alpha=0.3)
+    fig.tight_layout()
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    png = OUT_DIR / "bench-p95.png"
+    fig.savefig(png)
+
+    from PIL import Image
+
+    with Image.open(png) as img:
+        info = [
+            f"文件: {png.name}",
+            f"格式: {img.format}",
+            f"像素尺寸: {img.width} x {img.height}",
+            f"色彩模式: {img.mode}",
+            f"文件字节数: {png.stat().st_size}",
+            "",
+            "图中数据来源：logs/bench-c1.txt、logs/bench-c4.txt、logs/bench-c8.txt",
+            "绿色虚线为 800ms 验收线（P95 <= 800 ms 达标）。",
+        ]
+        (OUT_DIR / "bench-p95-png.txt").write_text("\n".join(info) + "\n", encoding="utf-8")
+    print(f"已输出 {png}")
+
+
+if __name__ == "__main__":
+    main()

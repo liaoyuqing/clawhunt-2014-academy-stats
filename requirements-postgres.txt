@@ -1,0 +1,3 @@
+# PostgreSQL 16 运行环境依赖（生产/压测用）
+-r requirements.txt
+psycopg[binary]>=3.2,<3.3

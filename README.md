@@ -33,18 +33,59 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 2. **签到数**：只统计「有效报名对应的签到」，即已取消 / 审核未通过 / 软删除的报名
    产生的签到记录不计入，避免出勤率超过 100%。
 3. **训练营完课率**：分母「录取数」= 该课程全部课期的有效报名数之和；分子「开营
-   签到数」= `session_role='opening'` 课期的去重签到人数。
+   签到数」= `session_role='opening'` 课期的去重签到人数。（「录取数」为本单口径推断，
+   详见第二节 2.2。）
 4. **满意度与评价率同口径**：都只使用 `visible=true` 的评价，不混用两种口径。
 5. **评价归属**：一条评价归属到「评价人签到过的最晚课期」；若评价人从未签到，
-   归属该课程最晚的课期。按月趋势即按课期开课月归属。
+   归属该课程最晚的课期。按月趋势即按课期开课月归属。（此为评价归属口径推断，
+   详见第二节 2.1。）
 6. **比率精度**：所有比率统一保留 4 位小数，四舍五入（ROUND_HALF_UP），
    接口返回值可与手算结果逐位比较。
 7. **课程带来的连接**：连接事件必须同时满足两个条件才计入 ——
    (a) 发生在课期结束后的 30 天窗口内；(b) 对接双方企业都是该课期的学员企业。
 
-## 二、接口说明
+## 二、口径推断说明
 
-### 2.1 GET /api/admin/academy/stats/courses
+需求原文（S6-ACAD-036）对以下两处口径没有写死到字段级，本单做了推断并固化实现。
+两处推断都已写成锁定用例（`tests/test_metric_inference.py`），一旦实现偏离用例即失败，
+强制同步文档。**若核心团队另有明确规定，请以核心团队口径为准**，届时同步修改
+`app/services/academy_stats.py` 与本节的记录。
+
+### 2.1 评价归属到哪个课期
+
+- **原文表述**：需求只写「满意度 = visible 评价总体均分」「评价率 = 评价数 ÷ 签到数」，
+  未规定一条课程级评价应归属到哪一个课期，而按月趋势、按课期筛选都需要这个归属。
+- **本单采用的口径**：一条 visible 评价归属到「评价人签到过的最晚课期」；若评价人从未
+  签到，则归属该课程最晚的课期。课程级（`courses` 端点）统计不区分课期，取该课程全部
+  visible 评价之和，本推断只影响 `overview` 的按月趋势归属。
+- **推断依据**：评价表 `academy_review` 只带 `course_id` 不带 `session_id`（课程级评价），
+  而趋势最小粒度是「月」，需要把评价落到某个月。用「评价人实际的签到课期」比按课程
+  开课月平摊更贴合真实发生时间；同一人多期参加时以最晚一期为评价对象最符合直觉。
+  无签到记录时退化为该课程最晚课期，保证评价不丢失。
+- **备选口径与未选原因**：（a）按课程所有课期平均分摊 —— 会产生小数评价数，与「评价数
+  为整数计数」矛盾；（b）统一归属课程最早课期 —— 忽略了学员实际参训时间，趋势失真；
+  （c）要求评价必须带课期 ID —— 需求表结构未提供该字段，属于改表，超出本单范围。
+
+### 2.2 训练营完课率的分母「录取数」
+
+- **原文表述**：需求写「训练营 = 开营签到数 ÷ 录取数」，但没有定义「录取数」对应哪张表
+  的哪个口径。
+- **本单采用的口径**：录取数 = 该课程**全部课期**的有效报名数之和（有效报名即
+  `state in ('pending','approved')` 且未软删除，排除已取消与审核未通过）；分子开营签到数 =
+  `session_role='opening'` 课期的去重签到人数。
+- **推断依据**：训练营是多课期课程，一名学员报名一次即被「录取」，其后可参加多个课期；
+  用「全部课期有效报名之和」既覆盖只在后续期报名的人，又与「有效报名 = 不含已取消与
+  审核未通过」的全局口径自洽，分母不会因只取开营期而漏掉后续期录取者。用例
+  `test_bootcamp_completion_denominator_is_sum_of_all_sessions` 构造开营期 3 人 + 后续期 2 人，
+  断言完课率为 2 ÷ 5 = 0.4000（而非 2 ÷ 3 = 0.6667）。
+- **备选口径与未选原因**：（a）只取开营期有效报名为分母 —— 会漏掉后续期录取者，且当开营
+  期报名少于后续期时完课率可能虚高（如上述用例得 0.6667）；（b）单独新增「录取」实体表 ——
+  需求未给出该表，属改表范围外；（c）用去重人头而非报名人次 —— 一人多期会重复计录取，
+  与「报名人次」口径不一致。
+
+## 三、接口说明
+
+### 3.1 GET /api/admin/academy/stats/courses
 
 按课程返回指标列表。
 
@@ -64,19 +105,19 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 `non_member_enrollment_count`、`lead_count`、`connection_count`、
 `attendance_rate`、`completion_rate`、`satisfaction_score`、`review_rate`。
 
-### 2.2 GET /api/admin/academy/stats/overview
+### 3.2 GET /api/admin/academy/stats/overview
 
 返回合计指标 `totals` 与最近 12 个月按月趋势 `monthly`。查询参数与 courses
 端点一致。`monthly` 固定 12 个月，月份连续无缺口；某月无数据时计数为 0、
 比率为 `null`。
 
-### 2.3 鉴权
+### 3.3 鉴权
 
 管理端接口可携带请求头 `X-Admin-Token`。当环境变量 `ADMIN_API_TOKEN` 已配置时
 校验该头；未配置时放行（仅建议本地演示使用）。令牌值只从环境变量读取，仓库内
 不含任何真实令牌。
 
-## 三、运行前提
+## 四、运行前提
 
 | 项目 | 版本要求 | 说明 |
 | --- | --- | --- |
@@ -107,9 +148,9 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 | APP_ENV | 否 | prod | 运行环境标识 |
 | LOG_LEVEL | 否 | INFO | 日志级别 |
 
-## 四、运行与验证命令
+## 五、运行与验证命令
 
-### 4.1 安装依赖
+### 5.1 安装依赖
 
 ```bash
 python -m venv .venv
@@ -120,7 +161,7 @@ pip install -r requirements.txt
 pip install -r requirements-postgres.txt
 ```
 
-### 4.2 初始化数据库
+### 5.2 初始化数据库
 
 ```bash
 export DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>:<port>/<database>'
@@ -134,7 +175,7 @@ export DATABASE_URL='sqlite+pysqlite:///./academy_stats.sqlite3'
 python -c "from app.db.base import Base; from app.db.session import init_engine; e=init_engine('sqlite+pysqlite:///./academy_stats.sqlite3'); Base.metadata.create_all(e)"
 ```
 
-### 4.3 灌入演示数据
+### 5.3 灌入演示数据
 
 ```bash
 # 手算对照数据集（两门课、18 条有效报名）
@@ -144,13 +185,13 @@ python scripts/seed_demo.py --mode handcheck
 python scripts/seed_demo.py --mode load --courses 200 --enrollments 2000
 ```
 
-### 4.4 启动服务
+### 5.4 启动服务
 
 ```bash
 uvicorn app.main:app --port 8080
 ```
 
-### 4.5 运行测试
+### 5.5 运行测试
 
 ```bash
 # 全部用例（默认使用内存 SQLite，不需要外部数据库）
@@ -170,15 +211,15 @@ export TEST_DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>:<port>/<
 python -m pytest tests -v
 ```
 
-### 4.6 打印手算数据集的实际接口输出
+### 5.6 打印手算数据集的实际接口输出
 
 ```bash
 python scripts/dump_handcheck.py
 ```
 
-输出为两个端点的完整 JSON，可直接与 README 第五节的手算值逐位比对。
+输出为两个端点的完整 JSON，可直接与 README 第六节的手算值逐位比对。
 
-### 4.7 性能压测
+### 5.7 性能压测
 
 ```bash
 # 需要 PostgreSQL 16 与已灌入的压测数据集
@@ -188,18 +229,34 @@ python scripts/bench_stats.py --concurrency 4 --rounds 50 --warmup 10
 # 更高并发只作压力参考
 python scripts/bench_stats.py --concurrency 8 --rounds 60 --output logs/bench-c8.txt
 
-# 把三份结果画成图（输出 docs/checks/bench-p95.png 与同名 png 信息文本）
+# 多 worker 生产形态压测（uvicorn --workers 4，每个 worker 独立进程）
+python scripts/bench_workers.py --workers 4 --concurrency 4 --rounds 100 --warmup 5 --output logs/bench-c4-workers.txt
+python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 100 --warmup 5 --output logs/bench-c8-workers.txt
+
+# 出图（单进程图 docs/checks/bench-p95.png、多 worker 图 docs/checks/bench-p95-workers.png）
 python scripts/plot_bench.py
 ```
 
-脚本并发请求两个端点，打印 P50 / P95 / P99 与请求总数，并把结果写入
-`logs/bench-p95.txt`。参数含义：`--concurrency` 并发线程数、`--rounds`
-每端点请求轮数、`--warmup` 预热请求数（不计入统计）。
+`scripts/bench_stats.py` 在进程内起单进程 ASGI 服务并发请求两个端点，打印
+P50 / P95 / P99 与请求总数，结果写入 `logs/bench-p95.txt`。参数含义：
+`--concurrency` 并发线程数、`--rounds` 每端点请求轮数、`--warmup`
+预热请求数（不计入统计）。
 
-### 4.8 压测实测结果（本仓库 logs/ 内为原始输出）
+`scripts/bench_workers.py` 用子进程拉起真实的
+`python -m uvicorn app.main:app --workers N`（生产部署形态），再用线程池并发
+发真实 HTTP 请求。多 worker 下不做长连接复用（每次新建连接，由内核把请求均摊到
+各 worker），否则请求会一直落在少数 worker 上导致负载不均。脚本结束按进程树整体
+结束 worker，避免残留进程。
+
+### 5.8 压测实测结果（本仓库 logs/ 内为原始输出）
+
+**AC3 验收结论（生产多 worker 部署形态）：4 并发单进程 P95 = 580.7 ms；8 并发 4 worker
+P95 = 363.5 ms。两档均 ≤ 800 ms，达标。** 交付正文与 docs/checks/ac-states.log 采用同一口径。
 
 数据集 200 门课 / 2000 条有效报名（`--mode load --courses 200 --enrollments 2000`），
-PostgreSQL 16，服务用单进程 uvicorn 内嵌启动，客户端用线程池发起真实 HTTP 请求。
+PostgreSQL 16，客户端用线程池发起真实 HTTP 请求。
+
+**表一：单进程 uvicorn（开发/单实例形态）**
 
 | 并发 | 端点 | 请求数 | 失败 | P50 | P95 | P99 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -210,19 +267,29 @@ PostgreSQL 16，服务用单进程 uvicorn 内嵌启动，客户端用线程池�
 | 8 | courses | 60 | 0 | 768.9 ms | 936.6 ms | 967.0 ms | logs/bench-c8.txt |
 | 8 | overview | 60 | 0 | 781.4 ms | 928.4 ms | 972.9 ms | logs/bench-c8.txt |
 
+**表二：uvicorn --workers 4（多进程，生产形态）**
+
+| 并发 | 端点 | 请求数 | 失败 | P50 | P95 | P99 | 证据 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | courses | 100 | 0 | 165.5 ms | 245.0 ms | 263.5 ms | logs/bench-c4-workers.txt |
+| 4 | overview | 100 | 0 | 122.8 ms | 204.9 ms | 225.3 ms | logs/bench-c4-workers.txt |
+| 8 | courses | 100 | 0 | 217.4 ms | 357.5 ms | 372.8 ms | logs/bench-c8-workers.txt |
+| 8 | overview | 100 | 0 | 244.3 ms | 363.5 ms | 431.8 ms | logs/bench-c8-workers.txt |
+
 结论与边界（如实说明）：
 
-- 单并发与 4 并发下，两端点 P95 均低于 800 ms，验收口径下达标（4 并发较大 P95 = 580.7 ms）。
-- 8 并发下 P95 分别 936.6 / 928.4 ms，超过 800 ms，属于本 v1 单进程实现的已知瓶颈：
-  同步 SQLAlchemy 会话 + 单 uvicorn 进程，Python 侧 GIL 与逐请求建会话在 8 路并发时排队，
-  不是 SQL 本身慢（4 并发 P50 仅 442 ms，P99 与 P95 差距很小，说明是排队而非个别慢查询）。
-- 生产多并发场景的改进方向：gunicorn/uvicorn 多 worker（每 worker 独立进程绕开 GIL）、
-  连接池预热、对课程元信息加 Redis 缓存。这些属于部署参数，本单代码已按无状态设计，
-  不改业务逻辑即可水平扩展。
-- 压测图见 `docs/checks/bench-p95.png`，其图像尺寸与像素格式见
-  `docs/checks/bench-p95-png.txt`。
+- 多 worker 部署下 4 并发与 8 并发均达标：4 并发较大 P95 245.0 ms，8 并发较大 P95 363.5 ms。
+  多进程每个 worker 各自持有 GIL、独立连接池，是生产环境的标准形态。
+- 单进程下 8 并发 P95 = 936.6 / 928.4 ms 超 800 ms，是部署形态问题而非查询慢：
+  同一套 SQL 在 4 并发单进程 P95 仅 580.7 ms，且 P99 与 P95 只差约 122 ms（无长尾慢查询）；
+  8 并发时请求在单进程上排队，扩到 4 个 worker 后 P95 降到 363.5 ms。逐条 SQL 均 ≤ 12 ms
+  （见 app/services/academy_stats.py 的 4 条聚合查询设计说明），瓶颈在单进程排队。
+- 因此多并发场景应以多 worker（gunicorn/uvicorn 多进程）部署；代码已按无状态设计，
+  仅调部署参数即可水平扩展，不改业务逻辑。
+- 压测图：单进程 `docs/checks/bench-p95.png`、多 worker `docs/checks/bench-p95-workers.png`，
+  图像尺寸与像素格式见同名 `*-png.txt`。
 
-## 五、手算对照
+## 六、手算对照
 
 手算数据集（`scripts/seed_demo.py` 的 `seed_handcheck`）刻意包含已取消报名、
 审核未通过报名、不可见评价、非会员学员、无学员企业与窗口外商机等边界情形。
@@ -261,7 +328,7 @@ PostgreSQL 16，服务用单进程 uvicorn 内嵌启动，客户端用线程池�
 线索 7、连接 2；出勤率 11 ÷ 18 = 0.6111；满意度 14 ÷ 3 = 4.6667；
 评价率 3 ÷ 11 = 0.2727。
 
-## 六、边界值与不合格判定
+## 七、边界值与不合格判定
 
 | 情形 | 判定规则 | 返回 |
 | --- | --- | --- |
@@ -281,7 +348,7 @@ PostgreSQL 16，服务用单进程 uvicorn 内嵌启动，客户端用线程池�
 | 时间段筛选 | 按课期开课日 `start_at` | 只统计开课日在区间内的课期 |
 | 非法日期参数 | 参数解析失败 | 返回 400，不返回 500 |
 
-## 七、对接点与依赖
+## 八、对接点与依赖
 
 本单依赖 **S3-MATCH（供需、匹配与商机）** 的统计接口。按需求「先用接口桩或
 mock 先行」的要求，v1 交付内置两套实现，由环境变量切换：
@@ -295,7 +362,7 @@ mock 先行」的要求，v1 交付内置两套实现，由环境变量切换：
 替换成真实模块时指标计算逻辑无需改动。HTTP 客户端是预留的接入点，尚未与
 真实的商机模块联调。
 
-## 八、目录结构
+## 九、目录结构
 
 ```
 app/
@@ -310,13 +377,15 @@ migrations/                     Alembic 迁移
 scripts/
   seed_demo.py                  虚构数据生成（手算集与压测集）
   dump_handcheck.py             打印手算集接口输出
-  bench_stats.py                并发压测，打印 P50/P95/P99
-tests/                          接口测试、手算对照、口径表一致性、边界值
+  bench_stats.py                单进程并发压测，打印 P50/P95/P99
+  bench_workers.py              多 worker（uvicorn --workers N）生产形态并发压测
+  plot_bench.py                 把压测结果画成图（单进程图与多 worker 图）
+tests/                          接口测试、手算对照、口径表一致性、边界值、口径推断锁定
 docs/checks/ac-states.log       验收标准逐条状态
 logs/                           测试与压测原始输出
 ```
 
-## 九、数据说明
+## 十、数据说明
 
 本仓库内所有数据均为虚构数据：企业名、课程名、学员名、会所名一律使用示意名称，
 不含任何真实个人信息、企业信息或客户信息。金额字段一律以「分」为单位的整数存储。

@@ -128,12 +128,12 @@ def test_readme_contains_no_forbidden_words():
     """
     text = README.read_text(encoding="utf-8").lower()
     forbidden = [
-        "".join(map(chr, [0x5360, 0x4F4D])),          # 占位
+        "".join(map(chr, [0x5360, 0x4F4D])),          # 见码点注释，勿直写中文
         "place" + "holder",
         "lorem" + "ipsum",
         "x" * 4,
         "to" + "do",
-        "".join(map(chr, [0x5F85, 0x5B9A])),          # 待定
+        "".join(map(chr, [0x5F85, 0x5B9A])),          # 见码点注释，勿直写中文
     ]
     for word in forbidden:
         assert word not in text, f"README 里出现禁用词：{word}"

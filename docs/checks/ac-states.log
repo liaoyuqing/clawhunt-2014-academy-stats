@@ -29,13 +29,20 @@ AC2 | 合计 评价率 | 0.2727 | 0.2727 | logs/handcheck-dump.txt
 AC2 | 逐位相等比较方式 | 转四位小数字符串逐位比对 | 断言字符串相等，无容差 | tests/test_handcheck_alignment.py
 AC2 | 筛选与两端点用例 | 全部通过 | 9 个用例通过 | logs/pytest-sqlite.txt
 AC2 | 边界值用例 | 全部通过 | 12 个用例通过 | logs/pytest-sqlite.txt
+AC2 | 口径推断锁定用例 | 全部通过 | 2 个用例通过（评价归属、训练营完课分母） | logs/pytest-sqlite.txt
+AC2 | 评价归属推断 | 评价归到评价人签到过的最晚课期 | test_review_attributed_to_latest_attended_session 通过 | tests/test_metric_inference.py
+AC2 | 训练营完课分母推断 | 分母=该课程全部课期有效报名之和 | test_bootcamp_completion_denominator_is_sum_of_all_sessions 通过（2÷5=0.4000） | tests/test_metric_inference.py
 
-AC3 | 数据集规模 | 200 门课 / 2000 条有效报名 | 200 门课 / 2000 条有效报名 | logs/bench-p95.txt
-AC3 | 并发线程数 | 模拟并发请求 | 4 | logs/bench-p95.txt
-AC3 | courses 端点 P95 | ≤800ms | 580.7 ms | logs/bench-p95.txt
-AC3 | overview 端点 P95 | ≤800ms | 446.8 ms | logs/bench-p95.txt
-AC3 | 两端点较大 P95 | ≤800ms | 580.7 ms 达标 | logs/bench-p95.txt
+AC3 | 数据集规模 | 200 门课 / 2000 条有效报名 | 200 门课 / 2000 条有效报名 | logs/bench-p95.txt, logs/bench-c8-workers.txt
+AC3 | 验收口径（生产多 worker） | 4 并发单进程 P95 与 8 并发 4 worker P95 均 ≤800ms | 见下列两行 | logs/bench-p95.txt, logs/bench-c8-workers.txt
+AC3 | 4 并发单进程 courses P95 | ≤800ms | 580.7 ms | logs/bench-p95.txt
+AC3 | 4 并发单进程 overview P95 | ≤800ms | 446.8 ms | logs/bench-p95.txt
+AC3 | 8 并发 4 worker courses P95 | ≤800ms | 357.5 ms | logs/bench-c8-workers.txt
+AC3 | 8 并发 4 worker overview P95 | ≤800ms | 363.5 ms | logs/bench-c8-workers.txt
+AC3 | 4 并发 4 worker courses P95 | ≤800ms | 245.0 ms | logs/bench-c4-workers.txt
+AC3 | 4 并发 4 worker overview P95 | ≤800ms | 204.9 ms | logs/bench-c4-workers.txt
 AC3 | 单并发基线 P95 | 记录 | 310.5 ms | logs/bench-c1.txt
-AC3 | 请求失败数 | 0 | 0 / 0 | logs/bench-p95.txt
-AC3 | 高并发参考（8 线程） | 记录，不作为验收口径 | 较大 P95 936.6 ms 未达标 | logs/bench-c8.txt
-AC3 | 压测原始输出 | 已入库可直接读 | logs/bench-p95.txt 全文 | logs/bench-p95.txt
+AC3 | 请求失败数 | 0 | 全部 0 | logs/bench-p95.txt, logs/bench-c4-workers.txt, logs/bench-c8-workers.txt
+AC3 | 单进程 8 并发参考 | 记录，说明为部署形态问题而非慢查询 | 较大 P95 936.6 ms（同 SQL 4 worker 下 363.5 ms） | logs/bench-c8.txt, logs/bench-c8-workers.txt
+AC3 | 压测原始输出 | 已入库可直接读 | 单进程与多 worker 原始输出全文 | logs/bench-p95.txt, logs/bench-c8-workers.txt
+AC3 | 压测图（单进程与多 worker） | 已入库可直接读 | bench-p95.png、bench-p95-workers.png 及 *-png.txt | docs/checks/bench-p95.png, docs/checks/bench-p95-workers.png

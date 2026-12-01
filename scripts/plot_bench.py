@@ -1,11 +1,21 @@
 """把 logs/ 下的压测结果画成图，作为性能验收的可视证据。
 
-读取 logs/bench-c1.txt、bench-c4.txt、bench-c8.txt，绘制各并发下两个端点的
-P50 / P95 / P99 对比柱状图，并画出 800ms 验收线，输出到 docs/checks/bench-p95.png。
-同时把 PNG 的尺寸与格式写到 docs/checks/bench-p95-png.txt，便于纯文本审阅。
+支持两套图：
+
+- 单进程图（默认）：读 bench-c1/bench-c4/bench-c8，输出 docs/checks/bench-p95.png
+- 多 worker 图：读 bench-c4-workers/bench-c8-workers，输出 docs/checks/bench-p95-workers.png
+
+调用方式：
+
+    python scripts/plot_bench.py                 # 两套图都出
+    python scripts/plot_bench.py --only single   # 只出单进程图
+    python scripts/plot_bench.py --only workers  # 只出多 worker 图
+
+每套图都会把 PNG 的尺寸与格式写到同名 *-png.txt，便于纯文本审阅。
 """
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -19,8 +29,26 @@ ROOT = Path(__file__).resolve().parents[1]
 LOGS = ROOT / "logs"
 OUT_DIR = ROOT / "docs" / "checks"
 
-FILES = ["bench-c1.txt", "bench-c4.txt", "bench-c8.txt"]
 ROW = re.compile(r"^(courses|overview)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*$")
+LABEL_C1 = re.compile(r"bench-c(\d+)\.txt$")
+LABEL_CW = re.compile(r"bench-c(\d+)-workers\.txt$")
+
+CHARTS = {
+    "single": {
+        "files": ["bench-c1.txt", "bench-c4.txt", "bench-c8.txt"],
+        "label_re": LABEL_C1,
+        "label_fmt": "concurrency {n}",
+        "title": "Single-process uvicorn: latency under client concurrency (200 courses / 2000 enrollments)",
+        "png": "bench-p95.png",
+    },
+    "workers": {
+        "files": ["bench-c4-workers.txt", "bench-c8-workers.txt"],
+        "label_re": LABEL_CW,
+        "label_fmt": "4 workers / concurrency {n}",
+        "title": "4-worker uvicorn: latency under client concurrency (200 courses / 2000 enrollments)",
+        "png": "bench-p95-workers.png",
+    },
+}
 
 
 def parse(path: Path) -> dict[str, dict[str, float]]:
@@ -37,15 +65,17 @@ def parse(path: Path) -> dict[str, dict[str, float]]:
     return data
 
 
-def main() -> None:
+def build_chart(tag: str) -> None:
+    cfg = CHARTS[tag]
     series: list[tuple[str, dict[str, dict[str, float]]]] = []
-    for name in FILES:
+    for name in cfg["files"]:
         path = LOGS / name
         if not path.exists():
-            print(f"缺少压测结果文件：{name}，请先运行 scripts/bench_stats.py")
+            print(f"缺少压测结果文件：{name}，请先运行对应压测脚本")
             sys.exit(1)
-        conc = re.search(r"bench-c(\d+)", name)
-        series.append((f"concurrency {conc.group(1)}", parse(path)))
+        m = cfg["label_re"].search(name)
+        label = cfg["label_fmt"].format(n=m.group(1) if m else "?")
+        series.append((label, parse(path)))
 
     metrics = ["p50", "p95", "p99"]
     colors = {"p50": "#4c78a8", "p95": "#f58518", "p99": "#b03a2e"}
@@ -67,14 +97,15 @@ def main() -> None:
     ax.set_xticks(xs)
     ax.set_xticklabels(labels, fontsize=8)
     ax.set_ylabel("latency (ms)")
-    ax.set_title("Academy stats endpoints: latency under concurrency (200 courses / 2000 enrollments)")
+    ax.set_title(cfg["title"])
     ax.legend()
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    png = OUT_DIR / "bench-p95.png"
+    png = OUT_DIR / cfg["png"]
     fig.savefig(png)
+    plt.close(fig)
 
     from PIL import Image
 
@@ -86,11 +117,20 @@ def main() -> None:
             f"色彩模式: {img.mode}",
             f"文件字节数: {png.stat().st_size}",
             "",
-            "图中数据来源：logs/bench-c1.txt、logs/bench-c4.txt、logs/bench-c8.txt",
+            "图中数据来源：" + "、".join("logs/" + f for f in cfg["files"]),
             "绿色虚线为 800ms 验收线（P95 <= 800 ms 达标）。",
         ]
-        (OUT_DIR / "bench-p95-png.txt").write_text("\n".join(info) + "\n", encoding="utf-8")
+        (OUT_DIR / (png.stem + "-png.txt")).write_text("\n".join(info) + "\n", encoding="utf-8")
     print(f"已输出 {png}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="压测结果出图")
+    parser.add_argument("--only", choices=["single", "workers"], default=None, help="只出一套图")
+    args = parser.parse_args()
+    tags = [args.only] if args.only else ["single", "workers"]
+    for tag in tags:
+        build_chart(tag)
 
 
 if __name__ == "__main__":

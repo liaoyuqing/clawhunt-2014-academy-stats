@@ -1,8 +1,9 @@
 # 验收证据总表（机器可读）
 # 格式：AC编号 | 状态项 | 期望值 | 实测值 | 证据文件
-# 生成方式：每一行的实测值均来自本仓库 logs/ 下的原始输出文件，非人工填写。
+# 生成方式：每一行的实测值均来自本仓库 logs/ 与 docs/checks/ 下的原始输出文件，非人工填写。
 # 数据集：手算对照集（scripts/seed_demo.py --mode handcheck）；压测集（--mode load --courses 200 --enrollments 2000）。
-# 数据库：PostgreSQL 16（功能用例同时在 SQLite 内存库回归）。
+# 数据库：PostgreSQL 16（功能用例同时在内存 SQLite 回归）；压测跑在 PostgreSQL 16.4 本机实例上。
+# 本轮返修：A 结束日全天 / B 合计完课率口径 / C 十二个月窗口终点 / D 四进程重压测 / E 终端截图 / F 评价汇总表取数。
 
 AC1 | 口径表位置 | README 中存在口径表 | README.md 第一节「指标口径表」 | README.md
 AC1 | 口径表条目数 | 7 | 7 | README.md
@@ -10,14 +11,14 @@ AC1 | 口径表表头 | 指标/公式/数据来源/过滤条件 四列 | 四列�
 AC1 | 口径表与代码常量一致 | 逐字一致 | 5 个用例通过 | logs/pytest-sqlite.txt
 AC1 | 报名数口径 | 有效报名，不含已取消与审核未通过 | VALID_ENROLLMENT_STATES=(pending,approved)，EXCLUDED=(cancelled,rejected) | app/domain/metrics.py
 AC1 | 出勤率公式 | 签到数 ÷ 有效报名数 | 一致，分母为 0 时返回 null | README.md
-AC1 | 完课率公式 | 线下课=出勤率；训练营=开营签到数÷录取数 | 一致，按 course_type 分支 | README.md
-AC1 | 满意度公式 | visible 评价总体均分 | 一致，仅 visible=true 且未软删除 | README.md
+AC1 | 完课率公式 | 线下课=出勤率；训练营=开营签到数÷录取数；合计按同一口径汇总 | 一致，按 course_type 分支，overview 合计用分子/分母累加 | README.md 与 app/services/academy_stats.py
+AC1 | 满意度来源 | 评价汇总表（academy_review_summary） | 一致，Σrating_sum ÷ Σvisible_review_count | logs/handcheck-dump.txt
 AC1 | 评价率公式 | 评价数 ÷ 签到数 | 一致 | README.md
 AC1 | 非会员报名与线索 | 非会员报名数 + 由此产生的线索数 | 两个字段同口径，来源 enrollments + leads | README.md
 AC1 | 课程带来的连接 | 课期结束后 30 天内同课期学员企业间新建对接或商机数 | 一致，调用商机接口（本地 mock），窗口 30 天 | README.md
 AC1 | 口径推断显式说明 | 三处推断各含原文表述/采用口径/依据/备选口径 | README 第二节 2.1、2.2、2.3 各四段齐备 | README.md
 
-AC2 | 手算对照测试结果 | 全部通过 | 38 个用例全部通过（含手算对照 4 例） | logs/pytest-postgres.txt
+AC2 | 手算对照测试结果 | 全部通过 | 47 个用例全部通过（SQLite 主路径 47 passed；PostgreSQL 16 一遍 47 passed） | logs/pytest-sqlite.txt、logs/pytest-postgres.txt
 AC2 | 线下课 出勤率 | 0.6000 | 0.6 | logs/handcheck-dump.txt
 AC2 | 线下课 评价率 | 0.5000 | 0.5 | logs/handcheck-dump.txt
 AC2 | 线下课 完课率 | 0.6000 | 0.6 | logs/handcheck-dump.txt
@@ -27,26 +28,28 @@ AC2 | 训练营 评价率 | 0.0000 | 0.0 | logs/handcheck-dump.txt
 AC2 | 训练营 满意度 | null（无 visible 评价） | null | logs/handcheck-dump.txt
 AC2 | 合计 出勤率 | 0.6111 | 0.6111 | logs/handcheck-dump.txt
 AC2 | 合计 评价率 | 0.2727 | 0.2727 | logs/handcheck-dump.txt
+AC2 | 评价数据来源标注 | summary / detail / detail_fallback 三态 | summary（手算集读汇总表） | logs/handcheck-dump.txt
 AC2 | 逐位相等比较方式 | 转四位小数字符串逐位比对 | 断言字符串相等，无容差 | tests/test_handcheck_alignment.py
 AC2 | 筛选与两端点用例 | 全部通过 | 9 个用例通过 | logs/pytest-sqlite.txt
-AC2 | 边界值用例 | 全部通过 | 12 个用例通过 | logs/pytest-sqlite.txt
+AC2 | 边界值用例 | 全部通过 | 13 个用例通过 | logs/pytest-sqlite.txt
 AC2 | 推断①评价归属锁定 | 评价归到评价人签到过的最晚课期 | 2026-03 计 1、2026-01 计 0 | tests/test_metric_inference.py
 AC2 | 推断②训练营录取数锁定 | 分母=该课程全部课期有效报名之和 | 5 人录取、完课率 0.4000（非 0.6667） | tests/test_metric_inference.py
 AC2 | 推断③连接窗口端点开闭锁定 | 闭区间 [end_at, end_at+30天]，两端点均计入 | 4 事件（+0s/+30d/-1s/+30d+1s）→ connection_count=2 | tests/test_metric_edge_cases.py
 
-AC3 | 数据集规模 | 200 门课 / 2000 条有效报名 | 200 门课 / 2000 条有效报名 | logs/bench-c8-workers.txt
-AC3 | 部署形态 | 生产形态多进程 | uvicorn --workers 4 | logs/bench-c8-workers.txt
-AC3 | 并发线程数 | 模拟并发请求 | 8 | logs/bench-c8-workers.txt
-AC3 | courses 端点 P95（8 并发） | <=800ms | 389.6 ms | logs/bench-c8-workers.txt
-AC3 | overview 端点 P95（8 并发） | <=800ms | 396.6 ms | logs/bench-c8-workers.txt
-AC3 | 两端点较大 P95（8 并发） | <=800ms | 396.6 ms 达标 | logs/bench-c8-workers.txt
-AC3 | 4 并发 P95（4 worker） | <=800ms | 255.7 ms 达标 | logs/bench-c4-workers.txt
-AC3 | 8 并发复跑稳定性 | 5 次复跑均 <=800ms | 363.5 / 480.3 / 740.3 / 776.3 / 396.6 ms | logs/bench-variance.txt
+AC3 | 数据集规模 | 200 门课 / 2000 条有效报名 | 200 门课 / 229 课期 / 2160 报名（有效 2000） | logs/bench-c8-workers.txt
+AC3 | 部署形态 | 生产形态多进程 | 4 个独立单进程 uvicorn，各占一个端口，客户端轮询分发 | logs/bench-c8-workers.txt
+AC3 | 服务进程核对 | 4 个进程都在服务 | 响应头 X-Worker-Pid 统计到 4 个不同 PID；worker0~3 终止前均 alive | logs/bench-c8-workers.txt
+AC3 | courses 端点 P95（8 并发） | <=800ms | 302.4 ms | logs/bench-c8-workers.txt
+AC3 | overview 端点 P95（8 并发） | <=800ms | 243.1 ms | logs/bench-c8-workers.txt
+AC3 | 两端点较大 P95（8 并发） | <=800ms | 302.4 ms 达标 | logs/bench-c8-workers.txt
+AC3 | 两端点较大 P95（4 并发） | <=800ms | 276.0 ms 达标 | logs/bench-c4-workers.txt
+AC3 | 复跑稳定性（预热后 6 次） | 均 <=800ms | 276.0 / 310.8 / 302.4 / 328.2 / 482.8 / 422.1 ms | logs/bench-variance.txt
+AC3 | 首次冷缓存运行 | 如实留档，不作达标证据 | 868.7 ms（数据刚灌入 + 同机 8 个并行 pytest 进程） | logs/bench-c4-workers-cold-start.txt
+AC3 | 压测运行终端截图 | 真实终端窗口 PNG，非脚本画图 | PNG 1800x1020，可见标题/运行时间戳/命令行/P50~P99 表格/4 个 PID/RESULT=PASS | docs/checks/bench-console-c8.png
+AC3 | 服务端日志 | 保留四个进程的启动日志 | worker-0~3.log 各含 Started server process [PID]，PID 与压测输出逐一对应 | logs/bench-workers/worker-0.log 等 4 个文件
 AC3 | 请求失败数 | 0 | 0 / 0 | logs/bench-c8-workers.txt
-AC3 | 单进程参考（非生产形态） | 记录，不作为验收口径 | 8 并发 P95 1606.2 ms（单进程排队） | logs/bench-c8.txt
-AC3 | 压测原始输出 | 已入库可直接读 | logs/bench-c8-workers.txt 全文 | logs/bench-c8-workers.txt
-AC3 | 压测图（可读证据） | 图片文件头信息可读 | PNG 1430x676 RGBA | docs/checks/bench-p95-workers-png.txt
-AC3 | 主路径时延冒烟（内存 SQLite） | 主路径可复现且 <=800ms | courses_p95=128.3ms overview_p95=177.3ms RESULT=PASS | logs/bench-sqlite.txt
+AC3 | 单进程参考（非验收形态） | 记录 | 8 并发 P95 1606.2 ms（单进程排队） | logs/bench-c8.txt
+AC3 | 主路径时延冒烟（内存 SQLite） | 主路径可复现且 <=800ms | courses_p95=184.3ms overview_p95=187.1ms RESULT=PASS | logs/bench-sqlite.txt
 
 SAFE | 未配置令牌时启动 | 进程拒绝启动 | 抛 ConfigurationError 后有 5 个用例锁定 | tests/test_auth.py
 SAFE | 未配置令牌时端点 | 503 + 明确错误码 | 503 detail.code=ADMIN_TOKEN_NOT_CONFIGURED | tests/test_auth.py
@@ -54,8 +57,15 @@ SAFE | 令牌缺失或错误 | 401 | 401 detail.code=ADMIN_TOKEN_INVALID | tests
 SAFE | 令牌正确 | 200 | 200 | tests/test_auth.py
 SAFE | 仓库无令牌明文 | 0 处明文令牌 | 令牌仅从环境变量读取，测试令牌运行期随机生成 | tests/conftest.py
 
-REPRO | 主路径零外部依赖 | 两条命令完成验证 | pip install -r requirements.txt + python -m pytest tests，38 passed | README.md 第 5.1 节
-REPRO | 主路径不需环境变量 | 无需设置任何变量 | 未设置任何变量跑通 38 个用例 | logs/pytest-sqlite.txt
+REPRO | 主路径零外部依赖 | 两条命令完成验证 | pip install -r requirements.txt + python -m pytest tests，47 passed | README.md 第 5.1 节
+REPRO | 主路径不需环境变量 | 无需设置任何变量 | 未设置任何变量跑通 47 个用例 | logs/pytest-sqlite.txt
 REPRO | 主路径时延冒烟可复现 | 一条命令输出 RESULT | python scripts/bench_sqlite.py，末行 RESULT=PASS | logs/bench-sqlite.txt
 REPRO | 完整验证路径单列 | PG16 与压测单独成节 | README 第 5.2 与 5.4 节 | README.md
-REPRO | 环境变量清单 | 名称/是否必填/默认值/示例值 | 10 个变量四列齐备 | README.md 第四节
+REPRO | 环境变量清单 | 名称/是否必填/默认值/示例值 | 12 个变量四列齐备 | README.md 第四节
+
+REWORK-A | 只给日期的 end_date 覆盖结束日全天 | 结束日 00:00/23:59 开课的课期计入 | 4 课期筛 2026-03-01~03-31 命中 3 个；带时刻仍为闭区间 | tests/test_rework_acdf.py
+REWORK-B | overview 合计完课率按课程口径汇总 | 训练营 开营签到÷录取，线下课 签到÷报名 | 训练营 0.4000、线下课 1.0000、合计 0.6667 ≠ 出勤率 0.8889 | tests/test_rework_acdf.py
+REWORK-C | 最近 12 个月终点取当前月 | 有未来课期时窗口仍截至当前月 | 注入 2026-06-15 → 末月 2026-06、首月 2025-07；手算集实跑末月 2026-12 | tests/test_rework_acdf.py、logs/handcheck-dump.txt
+REWORK-D | 四进程都在服务下的压测 | 4 个进程正常启动并保留服务端日志 | 4 个 PID 全部服务，服务端日志 worker-0~3 与截图一致 | logs/bench-workers/
+REWORK-E | 压测运行终端截图 | 真实终端 PNG 入 docs/checks/ | docs/checks/bench-console-c8.png（1800x1020） | docs/checks/bench-console-c8.png
+REWORK-F | 满意度与评价数来自评价汇总表 | 汇总表取数，未就绪用桩并写清切换方式 | review_stats_source=summary；表结构与切换方式见 README 8.2 | logs/handcheck-dump.txt、README.md 8.2

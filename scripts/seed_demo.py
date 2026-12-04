@@ -34,11 +34,13 @@ from app.db.models import (  # noqa: E402
     AcademyEnrollment,
     AcademyLead,
     AcademyReview,
+    AcademyReviewSummary,
     AcademySession,
     MockOpportunityEvent,
 )
 from app.db.session import get_session_factory, init_engine
 from app.domain.clock import utc_now
+from app.services.academy_stats import sync_review_summary
 
 ORG_ID = uuid4()
 SITE_ID = uuid4()
@@ -70,6 +72,7 @@ def _course_title(category: str, index: int) -> str:
 def _clear(session) -> None:
     """清空演示数据，保证脚本可重复执行。"""
     for model in (
+        AcademyReviewSummary,
         MockOpportunityEvent,
         AcademyLead,
         AcademyReview,
@@ -331,6 +334,8 @@ def seed_handcheck(session) -> dict:
             ),
         ]
     )
+    # 评价汇总表（桩）：订单要求从汇总表取数，这里按归属规则同步一份
+    sync_review_summary(session)
     session.commit()
     return {
         "courses": 2,
@@ -560,6 +565,8 @@ def seed_load(session, course_count: int = 200, enrollment_target: int = 2000) -
                     )
                 )
     session.add_all(opportunity_rows)
+    # 评价汇总表（桩）：订单要求从汇总表取数，这里按归属规则同步一份
+    sync_review_summary(session)
     session.commit()
 
     return {

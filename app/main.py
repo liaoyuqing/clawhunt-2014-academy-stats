@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
@@ -28,6 +30,18 @@ app = FastAPI(
 )
 
 app.include_router(academy_stats_router)
+
+
+@app.middleware("http")
+async def tag_worker_pid(request, call_next):
+    """在响应头里带上处理该请求的进程 ID。
+
+    多进程部署时压测脚本据此核对「实际有几个工作进程在服务」：
+    统计响应头里出现的不同 PID 数即可，不依赖服务端日志的自述。
+    """
+    response = await call_next(request)
+    response.headers["X-Worker-Pid"] = str(os.getpid())
+    return response
 
 
 @app.get("/healthz", summary="健康检查")

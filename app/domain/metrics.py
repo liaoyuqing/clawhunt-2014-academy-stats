@@ -67,21 +67,30 @@ METRIC_DEFINITIONS: tuple[MetricDefinition, ...] = (
         name="完课率",
         formula="线下课：签到数 ÷ 有效报名数（等于出勤率）；训练营：开营签到数 ÷ 录取数",
         source="academy_attendance / academy_session(session_role='opening') ÷ academy_enrollment",
-        filter_note="线下课签到即完成；训练营取开营期去重签到人数与该课程全部课期有效报名数之和",
+        filter_note=(
+            "线下课签到即完成；训练营取开营期去重签到人数与该课程全部课期有效报名数之和；"
+            "overview 合计同口径（训练营计开营签到、线下课计签到，分母为全部有效报名）"
+        ),
     ),
     MetricDefinition(
         key="satisfaction_score",
         name="满意度",
         formula="AVG(rating) WHERE visible = true",
-        source="academy_review",
-        filter_note="仅统计 visible 评价的总体均分（1~5 分）；无 visible 评价时返回 null",
+        source="academy_review_summary（评价汇总表）",
+        filter_note=(
+            "仅统计 visible 评价的总体均分（1~5 分）；按课程+月从汇总表取 rating_sum 与 "
+            "visible_review_count，无样本返回 null；REVIEW_SUMMARY_SOURCE=detail 时回退 academy_review 明细"
+        ),
     ),
     MetricDefinition(
         key="review_rate",
         name="评价率",
         formula="评价数 ÷ 签到数",
-        source="academy_review ÷ academy_attendance",
-        filter_note="评价数与满意度同口径（visible 评价条数）；签到数为 0 时返回 null",
+        source="academy_review_summary ÷ academy_attendance",
+        filter_note=(
+            "评价数与满意度同源（汇总表 visible 评价条数）；签到数为 0 时返回 null；"
+            "回退明细时响应 review_stats_source 标注 detail 或 detail_fallback"
+        ),
     ),
     MetricDefinition(
         key="non_member_enrollment_count",

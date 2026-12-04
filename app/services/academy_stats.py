@@ -15,7 +15,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Iterable, Sequence
 from uuid import UUID
 
@@ -39,6 +39,7 @@ from app.db.models import (
     AcademyReview,
     AcademySession,
 )
+from app.domain.clock import utc_now
 from app.domain.metrics import (
     CONNECTION_KINDS,
     CONNECTION_WINDOW_DAYS,
@@ -48,6 +49,7 @@ from app.domain.metrics import (
     rate,
     rate_to_float,
 )
+from app.services.review_summary import load_summary, replace_summary
 
 
 @dataclass(frozen=True)
@@ -56,6 +58,9 @@ class StatsFilter:
 
     start_date: datetime | None = None
     end_date: datetime | None = None
+    # 只在 end_date 是「纯日期」时为 True：此时区间覆盖结束日全天，
+    # 即 start_at < end_date + 1 天（见 _session_conditions）。
+    end_date_full_day: bool = False
     club_id: UUID | None = None
     course_category: str | None = None
     course_type: str | None = None
@@ -136,6 +141,7 @@ class OverviewStats:
 
     totals: dict = field(default_factory=dict)
     monthly: list[MonthPoint] = field(default_factory=list)
+    review_stats_source: str = "summary"
 
 
 @dataclass
@@ -170,7 +176,12 @@ def _session_conditions(flt: StatsFilter) -> list:
     if flt.start_date is not None:
         conditions.append(AcademySession.start_at >= flt.start_date)
     if flt.end_date is not None:
-        conditions.append(AcademySession.start_at <= flt.end_date)
+        if flt.end_date_full_day:
+            # 只给日期时覆盖结束日全天：结束日当天任何时刻开课的课期都算在区间内
+            conditions.append(AcademySession.start_at < flt.end_date + timedelta(days=1))
+        else:
+            # 给了时刻时按给定时刻闭区间截止
+            conditions.append(AcademySession.start_at <= flt.end_date)
     if flt.club_id is not None:
         conditions.append(AcademySession.club_id == flt.club_id)
     if flt.course_category:
@@ -427,6 +438,115 @@ def _assign_reviews(
     }
 
 
+def _summary_session_reviews(
+    session: Session, rows: Sequence[SessionRow]
+) -> dict[UUID, tuple[int, int]] | None:
+    """从评价汇总表取评价数与评分合计，并按月落到具体课期。
+
+    汇总表的粒度是 (课程, 统计月份)。同一课程同一月有多个课期时，归到该月最晚
+    开课的课期。该月在本节课期集合里没有课期（被时间/俱乐部等筛选条件排除在外）
+    时整行跳过：这些评价属于筛选范围之外的课期，不能挪到范围内的课期上，否则
+    按月份筛选会把窗口外的评价算进来。
+    返回 None 表示汇总表里没有这些课程的行（桩尚未同步），由调用方决定如何回退。
+    """
+    if not rows:
+        return None
+    buckets = load_summary(session, sorted({row.course_id for row in rows}))
+    if not buckets:
+        return None
+
+    rows_by_course: dict[UUID, list[SessionRow]] = {}
+    for row in rows:
+        rows_by_course.setdefault(row.course_id, []).append(row)
+
+    result: dict[UUID, tuple[int, int]] = {}
+    for course_id, months in buckets.items():
+        course_rows = rows_by_course.get(course_id)
+        if not course_rows:
+            continue
+        for stat_month, review_count, rating_sum in months:
+            month_key = _month_key(stat_month)
+            same_month = [item for item in course_rows if _month_key(item.start_at) == month_key]
+            if not same_month:
+                continue
+            target = max(same_month, key=lambda item: (item.start_at, str(item.session_id)))
+            prev_count, prev_sum = result.get(target.session_id, (0, 0))
+            result[target.session_id] = (prev_count + review_count, prev_sum + rating_sum)
+    return result
+
+
+def _configured_review_source() -> str:
+    """读配置里的评价数据来源，取值只允许 summary / detail。"""
+    raw = (load_settings().review_summary_source or "summary").strip().lower()
+    return raw if raw in ("summary", "detail") else "summary"
+
+
+def _resolve_reviews(
+    session: Session, rows: Sequence[SessionRow], configured_source: str
+) -> tuple[dict[UUID, tuple[int, int]], str]:
+    """按配置取评价数据，返回 (按课期的评价数/评分合计, 实际使用的来源)。
+
+    实际来源会写进接口响应的 review_stats_source 字段，便于核对：
+    - summary：来自评价汇总表（订单指定的来源）；
+    - detail：配置显式指定按评价明细现算（回退路径）；
+    - detail_fallback：配置要求汇总表，但汇总表里没有这些课程的行（桩未同步），
+      本次临时按明细现算，响应里如实标注，不写成「已从汇总表取数」。
+    """
+    source = "detail" if configured_source == "detail" else "summary"
+    if not rows:
+        return {}, source
+    if source == "summary":
+        from_summary = _summary_session_reviews(session, rows)
+        if from_summary is not None:
+            return from_summary, "summary"
+        return _assign_reviews(session, rows), "detail_fallback"
+    return _assign_reviews(session, rows), "detail"
+
+
+def sync_review_summary(session: Session) -> int:
+    """按 README 2.1 的归属规则重建评价汇总表（桩），返回写入的汇总行数。
+
+    visible 评价归属评价人签到过的最晚课期，未签到则归属该课程最晚课期；
+    写入粒度为 (课程, 月份)，供 _summary_session_reviews 按月归回课期。
+    """
+    rows = _load_session_rows(session, StatsFilter())
+    if not rows:
+        return replace_summary(session, [])
+
+    reviews = _assign_reviews(session, rows)
+    row_by_id = {row.session_id: row for row in rows}
+    course_ids = sorted({row.course_id for row in rows})
+    scope = {
+        course_id: (org_id, site_id)
+        for course_id, org_id, site_id in session.execute(
+            select(
+                AcademyCourse.id,
+                AcademyCourse.org_id,
+                AcademyCourse.site_id,
+            ).where(AcademyCourse.id.in_(course_ids))
+        ).all()
+    }
+
+    buckets: dict[tuple[UUID, datetime], tuple[int, int]] = {}
+    for session_id, (review_count, rating_sum) in reviews.items():
+        row = row_by_id.get(session_id)
+        if row is None:
+            continue
+        key = (row.course_id, _month_start(row.start_at))
+        prev_count, prev_sum = buckets.get(key, (0, 0))
+        buckets[key] = (prev_count + review_count, prev_sum + rating_sum)
+
+    entries = []
+    for (course_id, stat_month), (review_count, rating_sum) in sorted(
+        buckets.items(), key=lambda item: (str(item[0][0]), item[0][1])
+    ):
+        org_id, site_id = scope.get(course_id, (None, None))
+        if org_id is None or site_id is None:
+            continue
+        entries.append((org_id, site_id, course_id, stat_month, review_count, rating_sum))
+    return replace_summary(session, entries)
+
+
 # ---- 课程层面的派生指标 -------------------------------------------------
 
 @dataclass
@@ -508,15 +628,21 @@ def _connections_by_session(
 
 # ---- 对外服务入口 -------------------------------------------------------
 
-def build_course_stats(session: Session, flt: StatsFilter) -> list[CourseStats]:
-    """按课程返回指标列表（GET /api/admin/academy/stats/courses）。"""
+def build_course_stats(
+    session: Session, flt: StatsFilter, with_source: bool = False
+) -> list[CourseStats] | tuple[list[CourseStats], str]:
+    """按课程返回指标列表（GET /api/admin/academy/stats/courses）。
+
+    with_source=True 时返回 (指标列表, 评价数据来源)，供接口层在响应里如实标注来源。
+    """
     settings = load_settings()
     window_days = settings.connection_window_days or CONNECTION_WINDOW_DAYS
+    configured_source = _configured_review_source()
 
     rows = _load_session_rows(session, flt)
     if not rows:
-        return []
-    reviews = _assign_reviews(session, rows)
+        return ([], configured_source) if with_source else []
+    reviews, review_source = _resolve_reviews(session, rows, configured_source)
 
     client = build_opportunity_client(session)
     try:
@@ -563,6 +689,8 @@ def build_course_stats(session: Session, flt: StatsFilter) -> list[CourseStats]:
         )
 
     result.sort(key=lambda r: (-r.enrollment_count, str(r.course_id)))
+    if with_source:
+        return result, review_source
     return result
 
 
@@ -586,13 +714,20 @@ def _subtract_month(value: datetime) -> datetime:
     return value.replace(year=year, month=month, day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def build_overview(session: Session, flt: StatsFilter, months: int = 12) -> OverviewStats:
-    """合计 + 最近 N 个月按月趋势（GET /api/admin/academy/stats/overview）。"""
+def build_overview(
+    session: Session, flt: StatsFilter, months: int = 12, now: datetime | None = None
+) -> OverviewStats:
+    """合计 + 最近 N 个月按月趋势（GET /api/admin/academy/stats/overview）。
+
+    now 为可注入的当前时间：没有时间筛选时，趋势窗口的终点取 now 所在月
+    （默认取时钟的当前月），不取数据里最晚的开课月，避免未来排期把窗口带走。
+    """
     settings = load_settings()
     window_days = settings.connection_window_days or CONNECTION_WINDOW_DAYS
+    clock_now = now or utc_now()
 
     rows = _load_session_rows(session, flt)
-    reviews = _assign_reviews(session, rows) if rows else {}
+    reviews, review_source = _resolve_reviews(session, rows, _configured_review_source())
     grouped = _group_by_course(rows, reviews) if rows else {}
 
     client = build_opportunity_client(session)
@@ -607,6 +742,10 @@ def build_overview(session: Session, flt: StatsFilter, months: int = 12) -> Over
         "non_member_enrollment_count": 0,
         "lead_count": 0,
         "connection_count": 0,
+        # 合计完课率按课程口径汇总：训练营累加开营签到数，线下课累加签到数，
+        # 分母统一累加有效报名数，最后一次性相除，而不是把两个合计比率直接等同。
+        "completion_numerator": 0,
+        "completion_denominator": 0,
     }
     try:
         # 连接按课期统计一次，课程合计与月度趋势共用，避免重复计算
@@ -620,6 +759,11 @@ def build_overview(session: Session, flt: StatsFilter, months: int = 12) -> Over
             totals["rating_sum"] += agg.rating_sum
             totals["non_member_enrollment_count"] += agg.non_member_enrollment_count
             totals["lead_count"] += agg.lead_count
+            if agg.rows[0].course_type == "bootcamp":
+                totals["completion_numerator"] += agg.opening_attendance_count
+            else:
+                totals["completion_numerator"] += agg.attendance_count
+            totals["completion_denominator"] += agg.enrollment_count
 
             for row in agg.rows:
                 review_count, rating_sum = reviews.get(row.session_id, (0, 0))
@@ -648,18 +792,15 @@ def build_overview(session: Session, flt: StatsFilter, months: int = 12) -> Over
         "lead_count": totals["lead_count"],
         "connection_count": totals["connection_count"],
         "attendance_rate": rate_to_float(rate(totals["attendance_count"], totals["enrollment_count"])),
-        "completion_rate": rate_to_float(rate(totals["attendance_count"], totals["enrollment_count"])),
+        "completion_rate": rate_to_float(
+            rate(totals["completion_numerator"], totals["completion_denominator"])
+        ),
         "satisfaction_score": rate_to_float(average(totals["rating_sum"], totals["review_count"])),
         "review_rate": rate_to_float(rate(totals["review_count"], totals["attendance_count"])),
     }
 
-    # 最近 N 个月趋势：锚点取筛选区间内的最晚开课月；无数据时回落到当前月
-    anchor = flt.end_date
-    if anchor is None:
-        starts = [row.start_at for row in rows]
-        anchor = max(starts) if starts else None
-    if anchor is None:
-        anchor = datetime.utcnow()
+    # 最近 N 个月趋势：给了结束时间就跟结束时间所在月，没给就取当前月
+    anchor = flt.end_date if flt.end_date is not None else clock_now
     last_month = _month_start(anchor)
     first_month = last_month
     for _ in range(months - 1):
@@ -671,4 +812,4 @@ def build_overview(session: Session, flt: StatsFilter, months: int = 12) -> Over
         key = _month_key(cursor)
         monthly.append(monthly_points.get(key, MonthPoint(month=key)))
         cursor = _add_month(cursor)
-    return OverviewStats(totals=totals_view, monthly=monthly)
+    return OverviewStats(totals=totals_view, monthly=monthly, review_stats_source=review_source)

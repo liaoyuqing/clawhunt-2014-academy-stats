@@ -7,12 +7,14 @@ ADMIN_API_TOKEN 未设置或为空时，端点一律返回 503 并给出明确�
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import datetime
 
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import ConfigurationError, load_settings
 from app.db.session import get_db
+from app.domain.clock import utc_now
 
 # 令牌缺失时的稳定错误码，便于网关与运维按码告警。
 TOKEN_NOT_CONFIGURED_CODE = "ADMIN_TOKEN_NOT_CONFIGURED"
@@ -21,6 +23,15 @@ TOKEN_NOT_CONFIGURED_CODE = "ADMIN_TOKEN_NOT_CONFIGURED"
 def get_db_session() -> Iterator[Session]:
     """FastAPI 依赖：注入数据库会话。"""
     yield from get_db()
+
+
+def get_now() -> datetime:
+    """当前时间（UTC naive）。
+
+    抽成依赖而不在函数里直接取时间，是为了让「最近 12 个月」的趋势窗口
+    在测试里可以注入固定时钟（app.dependency_overrides[get_now]）。
+    """
+    return utc_now()
 
 
 def require_admin_token(

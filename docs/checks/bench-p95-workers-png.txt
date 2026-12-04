@@ -2,7 +2,7 @@
 格式: PNG
 像素尺寸: 1430 x 676
 色彩模式: RGBA
-文件字节数: 45137
+文件字节数: 44421
 
 图中数据来源：logs/bench-c4-workers.txt、logs/bench-c8-workers.txt
 绿色虚线为 800ms 验收线（P95 <= 800 ms 达标）。

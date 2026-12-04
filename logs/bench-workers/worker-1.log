@@ -1,0 +1,4 @@
+INFO:     Started server process [31016]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://WIN-CSK7PM8R800:59998 (Press CTRL+C to quit)

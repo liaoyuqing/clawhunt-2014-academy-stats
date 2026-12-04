@@ -154,6 +154,29 @@ class AcademyLead(OrgScopedMixin, Base):
     )
 
 
+class AcademyReviewSummary(OrgScopedMixin, Base):
+    """评价汇总表（订单指定的满意度与评价数来源）。
+
+    订单原文写明「数据来自学院表与评价汇总表」。汇总表由评价域的其他工单产出，
+    本单交付时尚未就绪，因此仓库内置同名表作为桩：字段与真表一致，按
+    (课程, 统计月份) 记录 visible 评价数与评分合计，由 scripts/sync_review_summary.py
+    从评价明细行生成。真表就绪后同名替换即可，聚合层口径不变。
+    """
+
+    __tablename__ = "academy_review_summary"
+
+    course_id: Mapped[uuid.UUID] = uuid_fk()
+    stat_month: Mapped[datetime] = utc_datetime(nullable=False, index=True)
+    visible_review_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rating_sum: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    synced_at: Mapped[datetime] = utc_datetime(nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("course_id", "stat_month", name="uq_review_summary_course_month"),
+        Index("ix_review_summary_course_month", "course_id", "stat_month"),
+    )
+
+
 class MockOpportunityEvent(OrgScopedMixin, Base):
     """S3-MATCH 商机模块的本地 mock 数据源。
 

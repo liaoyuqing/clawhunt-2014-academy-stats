@@ -29,6 +29,10 @@ class CourseStatsResponse(BaseModel):
 
     total_courses: int = Field(description="命中的课程数")
     items: list[CourseStatsItem] = Field(description="按课程返回的指标列表")
+    review_stats_source: str = Field(
+        default="summary",
+        description="评价数据来源：summary 评价汇总表 / detail 评价明细（回退路径）",
+    )
 
 
 class OverviewTotals(BaseModel):
@@ -68,3 +72,7 @@ class OverviewResponse(BaseModel):
 
     totals: OverviewTotals = Field(description="合计指标")
     monthly: list[MonthlyPoint] = Field(description="最近 12 个月按月趋势")
+    review_stats_source: str = Field(
+        default="summary",
+        description="评价数据来源：summary 评价汇总表 / detail 评价明细（回退路径）",
+    )

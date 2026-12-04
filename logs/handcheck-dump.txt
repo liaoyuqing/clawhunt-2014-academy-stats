@@ -1,9 +1,9 @@
-﻿=== COURSES ===
+=== COURSES ===
 {
   "total_courses": 2,
   "items": [
     {
-      "course_id": "db22ddfc-36fb-4828-9794-82415e06fa3f",
+      "course_id": "6a10e067-5793-477d-a695-f21109a1257d",
       "title": "产业认知系列课程第1期",
       "category": "产业认知",
       "course_type": "offline",
@@ -20,7 +20,7 @@
       "review_rate": 0.5
     },
     {
-      "course_id": "d81c31f5-e030-4ffe-be52-eb65b2b0c24e",
+      "course_id": "ca037d57-5b7d-456c-8baa-44426ba6a9bc",
       "title": "资本与战略训练营第1期",
       "category": "资本与战略",
       "course_type": "bootcamp",
@@ -36,7 +36,8 @@
       "satisfaction_score": null,
       "review_rate": 0.0
     }
-  ]
+  ],
+  "review_stats_source": "summary"
 }
 === OVERVIEW ===
 {
@@ -55,102 +56,6 @@
     "review_rate": 0.2727
   },
   "monthly": [
-    {
-      "month": "2025-05",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-06",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-07",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-08",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-09",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-10",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-11",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
-    {
-      "month": "2025-12",
-      "enrollment_count": 0,
-      "attendance_count": 0,
-      "review_count": 0,
-      "non_member_enrollment_count": 0,
-      "lead_count": 0,
-      "connection_count": 0,
-      "attendance_rate": null,
-      "satisfaction_score": null,
-      "review_rate": null
-    },
     {
       "month": "2026-01",
       "enrollment_count": 0,
@@ -198,6 +103,103 @@
       "attendance_rate": null,
       "satisfaction_score": null,
       "review_rate": null
+    },
+    {
+      "month": "2026-05",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-06",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-07",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-08",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-09",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-10",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-11",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
+    },
+    {
+      "month": "2026-12",
+      "enrollment_count": 0,
+      "attendance_count": 0,
+      "review_count": 0,
+      "non_member_enrollment_count": 0,
+      "lead_count": 0,
+      "connection_count": 0,
+      "attendance_rate": null,
+      "satisfaction_score": null,
+      "review_rate": null
     }
-  ]
+  ],
+  "review_stats_source": "summary"
 }

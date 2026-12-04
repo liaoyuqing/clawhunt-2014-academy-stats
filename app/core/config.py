@@ -46,6 +46,8 @@ class Settings:
     opportunity_api_key: str
     opportunity_timeout_seconds: float
     connection_window_days: int
+    review_summary_source: str
+    review_summary_table: str
     log_level: str
 
     @property
@@ -86,5 +88,7 @@ def load_settings() -> Settings:
         opportunity_api_key=_env("OPPORTUNITY_API_KEY"),
         opportunity_timeout_seconds=_env_float("OPPORTUNITY_TIMEOUT_SECONDS", 2.0),
         connection_window_days=_env_int("CONNECTION_WINDOW_DAYS", 30),
+        review_summary_source=_env("REVIEW_SUMMARY_SOURCE", "summary").lower(),
+        review_summary_table=_env("REVIEW_SUMMARY_TABLE", "academy_review_summary"),
         log_level=_env("LOG_LEVEL", "INFO").upper(),
     )

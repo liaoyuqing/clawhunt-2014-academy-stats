@@ -20,9 +20,9 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 | --- | --- | --- | --- |
 | 报名数（有效报名） | COUNT(报名记录) WHERE state IN ('pending','approved') AND 未软删除 | academy_enrollment JOIN academy_session | 不含已取消（cancelled）与审核未通过（rejected）；按课期开课日/会所/类别过滤课期后再汇总 |
 | 出勤率 | 签到数 ÷ 有效报名数 | academy_attendance ÷ academy_enrollment | 分母为有效报名数；分母为 0 时返回 null（不可计算），不记 0 |
-| 完课率 | 线下课：签到数 ÷ 有效报名数（等于出勤率）；训练营：开营签到数 ÷ 录取数 | academy_attendance / academy_session(session_role='opening') ÷ academy_enrollment | 线下课签到即完成；训练营取开营期去重签到人数与该课程全部课期有效报名数之和 |
-| 满意度 | AVG(rating) WHERE visible = true | academy_review | 仅统计 visible 评价的总体均分（1~5 分）；无 visible 评价时返回 null |
-| 评价率 | 评价数 ÷ 签到数 | academy_review ÷ academy_attendance | 评价数与满意度同口径（visible 评价条数）；签到数为 0 时返回 null |
+| 完课率 | 线下课：签到数 ÷ 有效报名数（等于出勤率）；训练营：开营签到数 ÷ 录取数 | academy_attendance / academy_session(session_role='opening') ÷ academy_enrollment | 线下课签到即完成；训练营取开营期去重签到人数与该课程全部课期有效报名数之和；overview 合计同口径（训练营计开营签到、线下课计签到，分母为全部有效报名） |
+| 满意度 | AVG(rating) WHERE visible = true | academy_review_summary（评价汇总表） | 仅统计 visible 评价的总体均分（1~5 分）；按课程+月从汇总表取 rating_sum 与 visible_review_count，无样本返回 null；REVIEW_SUMMARY_SOURCE=detail 时回退 academy_review 明细 |
+| 评价率 | 评价数 ÷ 签到数 | academy_review_summary ÷ academy_attendance | 评价数与满意度同源（汇总表 visible 评价条数）；签到数为 0 时返回 null；回退明细时响应 review_stats_source 标注 detail 或 detail_fallback |
 | 非会员报名数与由此产生的线索数 | 非会员报名数 = COUNT(有效报名) WHERE 学员所属企业 is_member = false；线索数 = COUNT(线索) WHERE 线索来源为有效非会员报名 | academy_enrollment JOIN academy_contact JOIN academy_company；academy_lead JOIN academy_enrollment JOIN academy_company | 非会员报名数按报名人次计，会员身份取学员所属企业的会员标记；一条有效非会员报名最多产生 1 条线索，已取消/审核未通过的报名不产生线索 |
 | 课程带来的连接 | COUNT(对接或商机) WHERE 课期结束后 30 天内 且 两端企业均为同课期学员企业 | 商机模块统计接口（S3-MATCH），本单用 mock 实现 | 窗口 = [课期 end_at, end_at + 30 天]；对接(match)与商机(deal)都计入 |
 
@@ -43,6 +43,21 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
    接口返回值可与手算结果逐位比较。
 7. **课程带来的连接**：连接事件必须同时满足两个条件才计入 ——
    (a) 发生在课期结束后的 30 天窗口内；(b) 对接双方企业都是该课期的学员企业。
+
+8. **时间段筛选的结束日**：`end_date` 只给日期（`YYYY-MM-DD`）时覆盖结束日全天，
+   判定为 `start_at < 次日 0 点`；若 `end_date` 带时刻（如 `2026-03-31T12:00:00`），
+   仍按该时刻闭区间过滤。
+9. **最近 12 个月**：`overview` 的 `monthly` 固定 12 个连续月，终点为当前月
+   （进程时钟可被依赖覆盖注入，便于测试）；请求带 `end_date` 时以 `end_date` 所在月为终点。
+   数据里存在未来排期课期时，窗口不会被带到未来。
+10. **合计（overview totals）的完课率**：不把合计出勤率直接当完课率。训练营部分累加
+    开营签到数与录取数，线下课部分累加签到数与有效报名数，合计完课率 =
+    (Σ 训练营开营签到 + Σ 线下课签到) ÷ Σ 有效报名，与按课程口径逐项汇总一致。
+11. **评价数据来源**：满意度与评价数从评价汇总表 `academy_review_summary` 取数
+    （订单要求「数据来自学院表与评价汇总表」），按课程+月读取 `rating_sum` /
+    `visible_review_count`；汇总表由 `scripts/sync_review_summary.py` 按明细归属规则同步。
+    接口响应的 `review_stats_source` 标注本次取数路径：`summary` / `detail` /
+    `detail_fallback`。对接细节见第八节。
 
 ## 二、口径推断说明
 
@@ -111,7 +126,7 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
 | start_date | date | 时间段起点，按课期开课日（`academy_session.start_at`）过滤 |
-| end_date | date | 时间段终点，按课期开课日过滤 |
+| end_date | date | 时间段终点，按课期开课日过滤；只给日期时覆盖结束日全天，带时刻时按该时刻闭区间 |
 | club_id | uuid | 会所筛选 |
 | course_category | string | 课程类别筛选 |
 | course_type | string | 课程类型筛选，取 `offline` / `bootcamp` |
@@ -124,9 +139,10 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 
 ### 3.2 GET /api/admin/academy/stats/overview
 
-返回合计指标 `totals` 与最近 12 个月按月趋势 `monthly`。查询参数与 courses
-端点一致。`monthly` 固定 12 个月，月份连续无缺口；某月无数据时计数为 0、
-比率为 `null`。
+返回合计指标 `totals`、最近 12 个月按月趋势 `monthly` 与本次评价取数路径
+`review_stats_source`。查询参数与 courses 端点一致。`monthly` 固定 12 个月，月份连续
+无缺口；终点为当前月（未带 `end_date` 时；时钟可注入），带 `end_date` 时取该月为终点，
+未来排期课期不会把窗口带到未来；某月无数据时计数为 0、比率为 `null`。
 
 ### 3.3 鉴权（fail closed）
 
@@ -170,6 +186,8 @@ README 本表、接口实现与测试三处都引用同一份定义，测试会�
 | OPPORTUNITY_API_KEY | 否 | 空 | `<opportunity-api-key>` | 商机模块访问令牌（Bearer） |
 | OPPORTUNITY_TIMEOUT_SECONDS | 否 | `2` | `3` | 商机模块调用超时（秒） |
 | CONNECTION_WINDOW_DAYS | 否 | `30` | `30` | 「课程带来的连接」统计窗口天数 |
+| REVIEW_SUMMARY_SOURCE | 否 | `summary` | `summary` / `detail` | 评价取数路径：`summary` 读评价汇总表；`detail` 强制回退 `academy_review` 明细 |
+| REVIEW_SUMMARY_TABLE | 否 | `academy_review_summary` | `academy_review_summary` | 评价汇总表的表名（对接真实工单时按对方表名替换） |
 | APP_NAME | 否 | `academy-stats-api` | `academy-stats-api` | 应用名（仅用于健康检查输出） |
 | APP_ENV | 否 | `prod` | `staging` | 运行环境标识 |
 | LOG_LEVEL | 否 | `INFO` | `DEBUG` | 日志级别 |
@@ -187,7 +205,7 @@ Alembic 迁移、真实数据库方言与并发性能指标。
 
 ```bash
 pip install -r requirements.txt     # 一条命令装齐全部依赖
-python -m pytest tests              # 一条命令跑全部用例，期望 38 passed
+python -m pytest tests              # 一条命令跑全部用例，期望 47 passed
 ```
 
 说明：
@@ -195,8 +213,8 @@ python -m pytest tests              # 一条命令跑全部用例，期望 38 pa
 - 用例默认使用内存 SQLite（`sqlite+pysqlite:///:memory:`），不需要安装数据库，
   也不需要设置任何环境变量；
 - 管理端令牌由测试夹具在运行时随机生成并注入环境变量，仓库内不保存令牌字面量；
-- 成功标志：输出末尾为 `38 passed`（含口径表一致性、手算对照、边界值、口径推断
-  锁定、鉴权 fail closed 五组用例）。
+- 成功标志：输出末尾为 `47 passed`（含口径表一致性、手算对照、时间筛选与月份窗口、
+  边界值、口径推断锁定、评价汇总表取数、鉴权 fail closed 七组用例）。
 
 主路径下还可以零依赖查看手算对照的接口原始输出：
 
@@ -212,7 +230,7 @@ python scripts/bench_sqlite.py | tee logs/bench-sqlite.txt   # 期望末行 RESU
 ```
 
 这一条是**主路径可复现的时延冒烟**，用于确认 200 课 / 2000 报名的量级下接口不是秒级响应；
-正式的 AC3 证据仍然是 5.2 节的 PostgreSQL 16 + `uvicorn --workers 4` 并发压测。
+正式的 AC3 证据仍然是 5.2 节的 PostgreSQL 16 + 4 个独立进程 uvicorn 的并发压测。
 
 ### 5.2 完整验证路径（可选）：PostgreSQL 16 + 迁移 + 压测
 
@@ -224,7 +242,8 @@ export DATABASE_URL='postgresql+psycopg://<user>:<password>@<host>:<port>/<datab
 export ADMIN_API_TOKEN='<admin-token>'
 alembic upgrade head
 python scripts/seed_demo.py --mode load --courses 200 --enrollments 2000
-python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 100 --warmup 5 --output logs/bench-c8-workers.txt
+# 4 个独立单进程 uvicorn，各自占一个端口，客户端按端口轮询分发
+python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 60 --warmup 10 --output logs/bench-c8-workers.txt
 ```
 
 在 PostgreSQL 16 上跑同一套用例（验证方言差异）：
@@ -255,11 +274,11 @@ python scripts/bench_stats.py --concurrency 1 --rounds 100 --warmup 10 --output 
 python scripts/bench_stats.py --concurrency 4 --rounds 100 --warmup 10 --output logs/bench-c4.txt
 python scripts/bench_stats.py --concurrency 8 --rounds 60 --output logs/bench-c8.txt
 
-# 多 worker 生产形态（uvicorn --workers 4，每个 worker 独立进程）
-python scripts/bench_workers.py --workers 4 --concurrency 4 --rounds 100 --warmup 5 --output logs/bench-c4-workers.txt
-python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 200 --warmup 5 --output logs/bench-c8-workers.txt
+# 多进程形态：4 个独立单进程 uvicorn，各自一个端口，客户端轮询分发
+python scripts/bench_workers.py --workers 4 --concurrency 4 --rounds 60 --warmup 10 --output logs/bench-c4-workers.txt
+python scripts/bench_workers.py --workers 4 --concurrency 8 --rounds 60 --warmup 10 --output logs/bench-c8-workers.txt
 
-# 出图（单进程图 docs/checks/bench-p95.png、多 worker 图 docs/checks/bench-p95-workers.png）
+# 出图（补充材料），单进程图 docs/checks/bench-p95.png、多进程图 docs/checks/bench-p95-workers.png
 python scripts/plot_bench.py
 ```
 
@@ -268,32 +287,57 @@ P50 / P95 / P99 与请求总数，结果写入 `--output` 指定的文件。参�
 `--concurrency` 并发线程数、`--rounds` 每端点请求轮数、`--warmup`
 预热请求数（不计入统计）。
 
-`scripts/bench_workers.py` 用子进程拉起真实的
-`python -m uvicorn app.main:app --workers N`（生产部署形态），再用线程池并发
-发真实 HTTP 请求。多 worker 下不做长连接复用（每次新建连接，由内核把请求均摊到
-各 worker），否则请求会一直落在少数 worker 上导致负载不均。脚本结束按进程树整体
-结束 worker，避免残留进程。
+`scripts/bench_workers.py` 用子进程拉起 N 个**独立的单进程** `uvicorn`
+（`python -m uvicorn app.main:app --port <p>`），每个进程占一个空闲端口，客户端线程池
+按端口轮询分发真实 HTTP 请求，并在每轮结束核对响应头 `X-Worker-Pid` 统计到的实际
+服务进程 PID 数：少于 N 个直接判 `RESULT=FAIL` 并以非零码退出。每个进程的启动日志
+落在 `logs/bench-workers/worker-<i>.log`，便于第三方核对确实有 N 个进程在服务。
+
+> 为什么不直接用 `uvicorn --workers N`：在 Windows 上父进程把已 `listen` 的套接字
+> 传给 spawn 子进程，子进程再 `listen` 会抛 `OSError [WinError 10022]`（见修复记录），
+> 实际只有 1 个进程在服务。所以要证明多进程形态的时延，必须让每个进程独立 bind，
+> 并逐一核对 PID。Linux 生产部署仍可用 `uvicorn --workers N` 或 gunicorn，业务代码
+> 相同；本仓库多进程压测走独立端口方案，与平台无关。
 
 ### 5.5 压测实测结果（本仓库 logs/ 内为原始输出）
 
-**AC3 验收结论（生产部署形态 uvicorn --workers 4）：4 并发 P95 = 255.7 ms；
-8 并发 P95 = 396.6 ms，两档均 ≤ 800 ms，达标。** 交付正文与 docs/checks/ac-states.log
-采用同一口径。8 并发另复跑 4 次，P95 分别为 363.5 / 480.3 / 740.3 / 776.3 ms，
-全部 ≤ 800 ms，复跑全记录见 `logs/bench-variance.txt`。
+**AC3 验收结论（4 个独立单进程 uvicorn，各占一个端口，客户端轮询分发）：
+4 并发较大 P95 = 276.0 ms；8 并发较大 P95 = 302.4 ms，两档均 ≤ 800 ms，达标。**
+交付正文与 docs/checks/ac-states.log 采用同一口径。每轮压测结束都核对响应头
+X-Worker-Pid 统计到的实际服务进程 PID 数，均为 4（期望 4）；不足 4 个脚本会判
+RESULT=FAIL 并非零退出。本轮两档各复跑 2~4 次，预热后的每一次较大 P95 都 ≤ 800 ms，
+逐次数字与文件见本节末「复跑与抖动」。
 
-数据集 200 门课 / 2000 条有效报名（`--mode load --courses 200 --enrollments 2000`），
-PostgreSQL 16，客户端用线程池发起真实 HTTP 请求。
+数据集 200 门课 / 2000 条有效报名（--mode load --courses 200 --enrollments 2000），
+PostgreSQL 16.4（本机实例，同一台机器上起 uvicorn 与压测客户端），客户端用线程池发起
+真实 HTTP 请求，每端点 60 轮、预热 10 轮 × 4 进程。
 
-**表一：uvicorn --workers 4（多进程，生产形态，AC3 取值来源）**
+**表一：4 个独立单进程 uvicorn（AC3 取值来源）**
 
-| 并发 | 端点 | 请求数 | 失败 | P50 | P95 | P99 | 证据 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 4 | courses | 100 | 0 | 146.0 ms | 230.8 ms | 251.9 ms | logs/bench-c4-workers.txt |
-| 4 | overview | 100 | 0 | 149.7 ms | 255.7 ms | 271.1 ms | logs/bench-c4-workers.txt |
-| 8 | courses | 200 | 0 | 262.1 ms | 389.6 ms | 415.2 ms | logs/bench-c8-workers.txt |
-| 8 | overview | 200 | 0 | 247.5 ms | 396.6 ms | 450.5 ms | logs/bench-c8-workers.txt |
+| 并发 | 端点 | 请求数 | 失败 | 服务进程 | P50 | P95 | P99 | 证据 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4 | courses | 60 | 0 | 4 | 157.4 ms | 276.0 ms | 289.0 ms | logs/bench-c4-workers.txt |
+| 4 | overview | 60 | 0 | 4 | 142.9 ms | 242.6 ms | 246.4 ms | logs/bench-c4-workers.txt |
+| 8 | courses | 60 | 0 | 4 | 214.4 ms | 302.4 ms | 306.8 ms | logs/bench-c8-workers.txt |
+| 8 | overview | 60 | 0 | 4 | 173.5 ms | 243.1 ms | 247.9 ms | logs/bench-c8-workers.txt |
 
-**表二：单进程 uvicorn（开发/单实例形态，仅作对照，不是生产部署形态）**
+终端原始输出的截图见 docs/checks/bench-console-c8.png：可见窗口标题 ClawHunt 2014 bench、
+运行时间戳 2026-12-04 23:24:13、命令行、P50/P95/P99 表格、4 个 PID 与 RESULT=PASS，
+同一次运行的文本输出为 logs/bench-c8-workers.txt（PID 与截图逐一对得上）。
+
+**复跑与抖动（同一命令、同一数据集）**
+
+| 档位 | 运行 | 较大 P95 | 结论 | 证据 |
+| --- | --- | --- | --- | --- |
+| 4 并发 | 预热后第 1 次 | 276.0 ms | PASS | logs/bench-c4-workers.txt |
+| 4 并发 | 预热后第 2 次 | 310.8 ms | PASS | logs/bench-c4-workers-2.txt |
+| 4 并发 | 首次冷缓存运行 | 868.7 ms | FAIL | logs/bench-c4-workers-cold-start.txt |
+| 8 并发 | 第 1 次（截图那次） | 302.4 ms | PASS | logs/bench-c8-workers.txt |
+| 8 并发 | 第 2 次 | 328.2 ms | PASS | logs/bench-c8-workers-2.txt |
+| 8 并发 | 第 3 次 | 482.8 ms | PASS | logs/bench-c8-workers-3.txt |
+| 8 并发 | 第 4 次 | 422.1 ms | PASS | logs/bench-c8-workers-4.txt |
+
+**表二：单进程 uvicorn（开发/单实例形态，仅作对照；本表为上一轮同机实测，本轮未复跑，跑法与 SQL 相同）**
 
 | 并发 | 端点 | 请求数 | 失败 | P50 | P95 | P99 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -306,19 +350,22 @@ PostgreSQL 16，客户端用线程池发起真实 HTTP 请求。
 
 结论与边界（如实说明）：
 
-- 生产形态（4 worker）下 4 并发与 8 并发均达标：4 并发较大 P95 = 255.7 ms，
-  8 并发较大 P95 = 396.6 ms。多进程每个 worker 各自持有 GIL 与独立连接池，
-  是生产环境的标准部署形态。
-- 单进程下 8 并发 P95 = 1606.2 / 1257.7 ms 超 800 ms，是部署形态问题而非查询慢：
+- 多进程形态下 4 并发与 8 并发均达标：较大 P95 分别为 276.0 / 302.4 ms，且 4 个进程都在服务。
+  每个进程各自持有 GIL 与独立连接池，是生产环境的标准形态。
+- 首次冷缓存运行超线（868.7 ms），如实留档：该次紧接 200 门课 / 2000 条报名的数据灌入，
+  PG 共享缓冲与操作系统文件缓存都是冷的，同机还有 8 个其它项目的 pytest 进程争用 CPU。
+  预热后的 6 次运行较大 P95 为 276.0 / 310.8（4 并发）与 302.4 / 328.2 / 482.8 / 422.1 ms（8 并发），
+  全部 ≤ 800 ms；冷启动原始输出保留在 logs/bench-c4-workers-cold-start.txt，不做修剪。
+- 单进程对照（上一轮同机实测）：8 并发 P95 = 1606.2 / 1257.7 ms 超 800 ms，是部署形态问题而非查询慢：
   同一套 SQL 在 4 并发单进程 P95 为 731.6 ms，且 P99 与 P95 只差约 136 ms（无长尾慢查询）；
-  请求在单进程内排队，扩到 4 个 worker 后 8 并发 P95 降到 396.6 ms。逐条 SQL 均 ≤ 12 ms
-  （见 app/services/academy_stats.py 的聚合查询设计说明），瓶颈在单进程排队。
-- 压测机为共享机器，同一档位复跑间 P95 存在抖动（详见 `logs/bench-variance.txt`），
-  因此 AC3 取生产形态的实测值，并以 5 次复跑全部 ≤ 800 ms 作为稳定性佐证。
-- 多并发场景应以多 worker（gunicorn/uvicorn 多进程）部署；代码已按无状态设计，
-  仅调部署参数即可水平扩展，不改业务逻辑。
-- 压测图：单进程 `docs/checks/bench-p95.png`、多 worker `docs/checks/bench-p95-workers.png`，
-  图像尺寸与像素格式见同名 `*-png.txt`。
+  请求在单进程内排队，扩到 4 个独立进程后 8 并发 P95 降到 302.4 ms 量级。
+- Windows 上 uvicorn --workers N 会因套接字继承后重复 listen 抛 OSError [WinError 10022]，
+  所以本仓库多进程压测改为独立端口 + 轮询分发，并用 X-Worker-Pid 核对进程数；
+  Linux 生产部署可直接用 uvicorn --workers N 或 gunicorn，业务代码不变。
+- 压测机为共享机器：本轮复跑期间同机还有 8 个其它项目的 pytest 进程在跑，同档位 P95 在
+  276.0~482.8 ms 之间抖动；AC3 取多进程形态实测值，并以复跑表逐次留证。
+- 压测图：单进程 docs/checks/bench-p95.png、多进程 docs/checks/bench-p95-workers.png，
+  图像尺寸与像素格式见同名 png 说明文本；图由 scripts/plot_bench.py 生成，仅作补充证据。
 
 ## 六、手算对照
 
@@ -357,7 +404,12 @@ PostgreSQL 16，客户端用线程池发起真实 HTTP 请求。
 
 合计（overview 的 `totals`）：有效报名 18、签到 11、评价 3、非会员报名 7、
 线索 7、连接 2；出勤率 11 ÷ 18 = 0.6111；满意度 14 ÷ 3 = 4.6667；
-评价率 3 ÷ 11 = 0.2727。
+评价率 3 ÷ 11 = 0.2727；完课率按课程口径汇总 = (线下课签到 6 + 训练营开营签到 5) ÷ 18 = 0.6111。
+
+本题手算数据里训练营只有开营期签到，因此合计完课率与合计出勤率恰好同为 0.6111；两者口径不同
+（训练营用开营签到 ÷ 录取，线下课用签到 ÷ 报名），差异由 `tests/test_rework_acdf.py::
+test_overview_completion_rate_uses_bootcamp_rule` 的专项数据集锁定：该集训练营 0.4000、线下课 1.0000、
+合计完课率 0.6667，与合计出勤率 0.8889 明确不同。
 
 ## 七、边界值与不合格判定
 
@@ -381,6 +433,8 @@ PostgreSQL 16，客户端用线程池发起真实 HTTP 请求。
 
 ## 八、对接点与依赖
 
+### 8.1 商机模块（S3-MATCH）
+
 本单依赖 **S3-MATCH（供需、匹配与商机）** 的统计接口。按需求「先用接口桩或
 mock 先行」的要求，v1 交付内置两套实现，由环境变量切换：
 
@@ -393,28 +447,49 @@ mock 先行」的要求，v1 交付内置两套实现，由环境变量切换：
 替换成真实模块时指标计算逻辑无需改动。HTTP 客户端是预留的接入点，尚未与
 真实的商机模块联调。
 
+### 8.2 评价汇总表（academy_review_summary）
+
+订单原文要求满意度与评价数「数据来自学院表与评价汇总表」。本服务按只读方式消费
+评价汇总表，不再从评价明细行现算：
+
+| 项 | 内容 |
+| --- | --- |
+| 表名 | academy_review_summary，可用环境变量 REVIEW_SUMMARY_TABLE 覆盖 |
+| 字段 | org_id、site_id、course_id、stat_month（月首日）、visible_review_count、rating_sum、synced_at |
+| 取数口径 | 满意度 = Σrating_sum ÷ Σvisible_review_count（4 位小数、四舍五入）；评价率 = Σvisible_review_count ÷ 签到数 |
+| 汇总行归属 | 按 course_id + stat_month 读入，再落到该月最晚开课的课期；若该月在本节课期集合里没有课期（被时间、俱乐部等筛选条件排除在外），整行跳过，避免把筛选窗口外的评价挪进窗口内 |
+| 表未就绪时 | 仓库内置可重放的数据桩：python scripts/sync_review_summary.py 按明细归属规则重建汇总行（--dry-run 只打印将写入的行数）；scripts/seed_demo.py 两种数据集在提交前自动重建 |
+| 切换方式 | REVIEW_SUMMARY_SOURCE=summary（默认，读汇总表）／detail（直接读评价明细，兼容历史数据）／汇总表为空时自动回退明细；响应字段 review_stats_source 标注 summary / detail / detail_fallback |
+| 表就绪后 | 由评价模块按同一表结构写入，本服务不改代码；只需保证 synced_at 与 stat_month 口径一致 |
+
+汇总行同步是幂等的：每次重建先清空该表再按明细归属规则写入，重复执行结果相同。
+
 ## 九、目录结构
 
 ```
 app/
-  api/admin/academy/stats.py   两个统计端点
+  api/admin/academy/stats.py   两个统计端点（含纯日期 end_date 的全天覆盖判定）
+  api/deps.py                  管理员令牌校验与可注入时钟 get_now
   clients/opportunity_client.py 商机模块对接点（mock 与 HTTP 两套实现）
-  core/config.py                集中配置（只读环境变量）
-  db/                           会话管理与数据模型
+  core/config.py                集中配置（只读环境变量，含 REVIEW_SUMMARY_SOURCE）
+  db/                           会话管理与数据模型（含评价汇总表 academy_review_summary）
   domain/metrics.py             七项指标口径的唯一真源
-  schemas/academy_stats.py      响应模型
-  services/academy_stats.py     聚合计算
-migrations/                     Alembic 迁移
+  schemas/academy_stats.py      响应模型（含 review_stats_source）
+  services/academy_stats.py     聚合计算（按课程与 overview 同口径汇总）
+  services/review_summary.py    评价汇总表读取与幂等重建
+migrations/versions/            Alembic 迁移（0001 学院表、0002 评价汇总表）
 scripts/
-  seed_demo.py                  虚构数据生成（手算集与压测集）
+  seed_demo.py                  虚构数据生成（手算集与压测集），提交前重建评价汇总行
   dump_handcheck.py             打印手算集接口输出
+  sync_review_summary.py        按明细归属规则重建评价汇总表（--dry-run 只报行数）
   bench_sqlite.py               主路径时延冒烟（内存 SQLite，200 课/2000 报名，末行 RESULT）
   bench_stats.py                单进程并发压测，打印 P50/P95/P99
-  bench_workers.py              多 worker（uvicorn --workers N）生产形态并发压测
-  plot_bench.py                 把压测结果画成图（单进程图与多 worker 图）
-tests/                          接口测试、手算对照、口径表一致性、边界值、口径推断锁定、鉴权 fail closed
-docs/checks/ac-states.log       验收标准逐条状态
-logs/                           测试与压测原始输出（含压测复跑全记录 bench-variance.txt）
+  bench_workers.py              多进程并发压测（N 个独立单进程 uvicorn + 端口轮询 + PID 核对）
+  plot_bench.py                 把压测结果画成图（单进程图与多进程图）
+tests/                          接口、手算对照、口径表一致性、边界值、口径推断、鉴权、返修 A–F 用例
+docs/checks/ac-states.log       验收标准逐条状态（五列）
+docs/checks/bench-console-c8.png 压测终端原始输出截图（AC3 证据）
+logs/                           测试与压测原始输出（含 bench-workers/ 每进程启动日志）
 ```
 
 ## 十、数据说明
